@@ -3,6 +3,7 @@
  * admin inbox on the dashboard.
  */
 import { appState } from "../state.js";
+import { askDialog } from "./dialog.js";
 import { apiClient } from "../apiClient.js";
 import { escapeHtml as e } from "../bookingUtils.js";
 import { showToast } from "./toast.js";
@@ -129,7 +130,7 @@ export async function loadAdminFeedback(filter = adminFilter) {
 export async function setFeedbackStatus(id, status, askReply = false) {
     let note;
     if (askReply) {
-        note = prompt("ข้อความตอบกลับถึงผู้ส่ง (เว้นว่างได้)", "");
+        note = await askDialog({ title: "ปิดเรื่องนี้?", input: { label: "ข้อความตอบกลับถึงผู้ส่ง", placeholder: "เช่น แก้ไขให้แล้ว ลองใช้งานอีกครั้งได้เลย" }, confirmText: "ปิดเรื่อง", cancelText: "กลับ" });
         if (note === null) return;
     }
     try {
