@@ -9,7 +9,8 @@ export const appState = {
     selectedImg: null,
     resultObj: null,
     lastConfidence: null,
-    genderPref: null, // "male" / "female": who the recommendations are for (set by the analysis)
+    genderPref: null,
+    chosenHairStyle: null, // { id, name } of the last hairstyle the user picked to try on (sent with a booking) // "male" / "female": who the recommendations are for (set by the analysis)
     cameraStream: null,
     currentRole: "guest",
     currentUser: null,

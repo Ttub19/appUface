@@ -41,7 +41,7 @@
          Golden Ratio, Virtual Glasses and Virtual Hairstyle AR modules -->
     <!-- MediaPipe: only Tasks Vision (js/mediapipeTasks.js). Don't add the old @mediapipe/face_mesh script back:
          both builds share the global WASM `Module` and loading one after the other crashes the hair try-on. -->
-    <link rel="stylesheet" href="css/style.css?v=20261126">
+    <link rel="stylesheet" href="css/style.css?v=20261202">
 </head>
 <body class="min-h-screen">
     <a href="#main-content" class="skip-link">ข้ามไปเนื้อหาหลัก</a>
@@ -96,8 +96,8 @@
                     <button onclick="navigateTo('screen-glasses')" id="nav-glasses" class="nav-item"><i class="fa-solid fa-glasses"></i>ลองแว่นตา</button>
                 </div>
                 <div class="nav-group">
-                    <span class="nav-label">ช่างและร้าน</span>
-                    <button onclick="navigateTo('screen-booking')" id="nav-booking" class="nav-item"><i class="fa-regular fa-calendar"></i>จองคิวช่าง</button>
+                    <span class="nav-label" id="nav-booking-group-label">ช่างและร้าน</span>
+                    <button onclick="navigateTo('screen-booking')" id="nav-booking" class="nav-item"><i class="fa-regular fa-calendar"></i><span id="nav-booking-label">จองคิวช่าง</span></button>
                 </div>
                 <div class="nav-group">
                     <span class="nav-label">ของฉัน</span>
@@ -158,9 +158,9 @@
 
         <!-- Mobile bottom tab bar (items mirror the sidebar's role-based visibility) -->
         <nav id="tabbar" aria-label="เมนูลัด">
-            <button onclick="navigateTo('screen-main')" class="tab-item is-active" data-tab-for="screen-main screen-result"><i class="fa-solid fa-house"></i>หน้าแรก</button>
+            <button onclick="navigateTo('screen-main')" class="tab-item is-active" data-tab-for="screen-main screen-result" data-mirror="nav-main"><i class="fa-solid fa-house"></i>หน้าแรก</button>
             <button onclick="navigateTo('screen-hairstyle')" class="tab-item" data-tab-for="screen-hairstyle screen-glasses" data-mirror="nav-hairstyle"><i class="fa-solid fa-scissors"></i>ลองลุค</button>
-            <button onclick="navigateTo('screen-booking')" class="tab-item" data-tab-for="screen-booking" data-mirror="nav-booking"><i class="fa-regular fa-calendar"></i>จองคิว</button>
+            <button onclick="navigateTo('screen-booking')" class="tab-item" data-tab-for="screen-booking" data-mirror="nav-booking"><i class="fa-regular fa-calendar"></i><span id="tab-booking-label">จองคิว</span></button>
             <button onclick="navigateTo('screen-favorites')" class="tab-item" data-tab-for="screen-favorites screen-history" data-mirror="nav-favorites"><i class="fa-regular fa-heart"></i>ที่บันทึก</button>
             <button onclick="openMobileMenu()" class="tab-item" data-tab-for="screen-guide screen-golden screen-profile screen-admin screen-feedback"><i class="fa-solid fa-bars"></i>เมนู</button>
         </nav>
@@ -168,6 +168,6 @@
 
     <div id="toast-container" class="fixed bottom-6 right-4 left-4 sm:left-auto sm:right-6 z-[90] flex flex-col gap-3 items-center sm:items-end" aria-live="polite"></div>
 
-    <script type="module" src="js/boot.js?v=20261124"></script>
+    <script type="module" src="js/boot.js?v=20261202"></script>
 </body>
 </html>

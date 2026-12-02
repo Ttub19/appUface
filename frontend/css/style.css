@@ -970,3 +970,5 @@ img { -webkit-user-drag: none; }
 
     .tryon-screen .ar-stage { scroll-margin-top: 72px; }
 }
+.booking-customer-note{margin-top:6px;padding:6px 10px;border-radius:8px;background:var(--surface-2,#f3f4f7);color:var(--ink-2,#374151)!important;font-size:13px!important;line-height:1.5}
+.booking-customer-note i{margin-right:4px}

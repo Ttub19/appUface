@@ -111,6 +111,7 @@ export function tryHairStyle(id) {
     navigateTo("screen-hairstyle");
     const style = getHairStyle(id);
     currentHairStyle = style.id;
+    appState.chosenHairStyle = { id: style.id, name: style.name };
     if (!filterHairStyles({ shape: shapeFilter, category: categoryFilter }).some((s) => s.id === style.id)) {
         categoryFilter = "all";
         if (!style.faceShapes.includes(shapeFilter)) shapeFilter = "all";
@@ -331,6 +332,7 @@ function revealHairStageOnPhone() {
 export async function selectHairStyle(id) {
     const style = getHairStyle(id);
     currentHairStyle = style.id;
+    appState.chosenHairStyle = { id: style.id, name: style.name };
     highlightSelected();
     renderStyleInfo();
     if (!hairSession) return;

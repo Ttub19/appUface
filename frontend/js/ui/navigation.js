@@ -9,6 +9,8 @@ import { initCharts } from "./adminScreen.js";
 import { renderProfileScreen } from "./profileScreen.js";
 import { closeShopChat, initBookingScreen } from "./bookingScreen.js";
 import { initFeedbackScreen, loadAdminFeedback, rememberFeedbackOrigin } from "./feedbackScreen.js";
+import { appState } from "../state.js";
+import { screenAllowedFor } from "../barberAccess.js";
 
 const SCREEN_IDS = [
     "screen-login", "app-content", "screen-main", "screen-result", "screen-golden",
@@ -58,6 +60,8 @@ export function stopAllCameras() {
  * @param {string} id - target screen element id, e.g. "screen-main"
  */
 export function navigateTo(id) {
+    // Barber accounts only get their shop, profile and help screens (menus are hidden too, this also blocks direct calls).
+    if (!screenAllowedFor(appState.currentUser, id)) id = "screen-booking";
     if (id === "screen-feedback") {
         const current = SCREEN_IDS.find((s) => s !== "app-content" && !document.getElementById(s)?.classList.contains("hidden"));
         rememberFeedbackOrigin(current);
@@ -104,5 +108,5 @@ export function navigateTo(id) {
 
 /** Logo in the mobile top bar: back to the home screen from anywhere in the app. */
 export function goHome() {
-    navigateTo("screen-main");
+    navigateTo(screenAllowedFor(appState.currentUser, "screen-main") ? "screen-main" : "screen-booking");
 }
