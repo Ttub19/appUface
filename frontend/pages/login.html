@@ -47,11 +47,11 @@
                 <div id="register-barber-fields" class="hidden auth-barber-panel">
                     <strong>ข้อมูลยืนยันบัญชีช่าง</strong>
                     <p>แอดมินใช้ตรวจสอบเท่านั้น ไม่แสดงต่อลูกค้า</p>
-                    <input id="auth-barber-legal-name" placeholder="ชื่อ–นามสกุลจริง" aria-label="ชื่อ–นามสกุลจริง">
-                    <input id="auth-barber-phone" type="tel" placeholder="เบอร์โทรศัพท์" aria-label="เบอร์โทรศัพท์">
-                    <input id="auth-barber-years" type="number" min="0" max="80" value="0" placeholder="ประสบการณ์ (ปี)" aria-label="ประสบการณ์ (ปี)">
-                    <input id="auth-barber-specialties" placeholder="ความเชี่ยวชาญ เช่น เฟด, ทำสี" aria-label="ความเชี่ยวชาญ">
-                    <textarea id="auth-barber-note" maxlength="2000" placeholder="แนะนำตัวและประสบการณ์ (อย่างน้อย 10 ตัวอักษร)" aria-label="แนะนำตัวและประสบการณ์"></textarea>
+                    <label class="auth-barber-field"><span>ชื่อ–นามสกุลจริง</span><input id="auth-barber-legal-name" autocomplete="name"></label>
+                    <label class="auth-barber-field"><span>เบอร์โทรศัพท์</span><input id="auth-barber-phone" type="tel" inputmode="tel" placeholder="เช่น 0812345678" autocomplete="tel"></label>
+                    <label class="auth-barber-field"><span>ประสบการณ์ตัดผม</span><select id="auth-barber-years" required><option value="" selected disabled>เลือกช่วงประสบการณ์</option><option value="0">น้อยกว่า 1 ปี</option><option value="1">1–2 ปี</option><option value="3">3–5 ปี</option><option value="6">6–10 ปี</option><option value="10">มากกว่า 10 ปี</option></select></label>
+                    <label class="auth-barber-field"><span>ความเชี่ยวชาญ <em>(คั่นด้วยจุลภาค)</em></span><input id="auth-barber-specialties" placeholder="เช่น เฟด, รองทรง, ทำสี"></label>
+                    <label class="auth-barber-field"><span>แนะนำตัว <em>(อย่างน้อย 10 ตัวอักษร)</em></span><textarea id="auth-barber-note" maxlength="2000" placeholder="เช่น ทำงานร้านไหนมาก่อน ถนัดทรงแบบไหน"></textarea></label>
                     <small>สร้างร้านและรับคิวได้หลังแอดมินอนุมัติ</small>
                 </div>
                 <div class="field">

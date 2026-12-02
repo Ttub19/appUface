@@ -972,3 +972,22 @@ img { -webkit-user-drag: none; }
 }
 .booking-customer-note{margin-top:6px;padding:6px 10px;border-radius:8px;background:var(--surface-2,#f3f4f7);color:var(--ink-2,#374151)!important;font-size:13px!important;line-height:1.5}
 .booking-customer-note i{margin-right:4px}
+.auth-barber-field{display:flex;flex-direction:column;gap:6px}
+.auth-barber-field>span{color:var(--ink);font-size:13px;font-weight:600}
+.auth-barber-field em{font-style:normal;font-weight:400;color:var(--ink-3)}
+.auth-barber-panel select{width:100%;min-height:46px;border:1px solid var(--border-strong);border-radius:12px;background:#fff;padding:10px 14px;font-size:15px}
+.booking-labeled-form{align-items:end}
+.booking-labeled-form label{display:flex;flex-direction:column;gap:6px}
+.booking-labeled-form label>span{color:var(--ink);font-size:13px;font-weight:600}
+.booking-labeled-form select{width:100%;min-height:44px;border:1px solid var(--border-strong);border-radius:var(--radius);background:var(--surface);padding:10px 14px;font-size:15px;color:var(--ink)}
+.booking-service-form.booking-labeled-form{grid-template-columns:1.4fr 110px 120px auto}
+.booking-mini-form.booking-labeled-form:not(.booking-service-form){grid-template-columns:1.2fr 1fr 180px auto}
+.booking-location-box{display:grid;gap:10px;padding:14px;border:1px solid var(--border);border-radius:var(--radius)}
+.booking-location-box label{display:flex;flex-direction:column;gap:6px}
+.booking-location-box label>span,.booking-field-title{color:var(--ink);font-size:13px;font-weight:600}
+.booking-latlng summary{cursor:pointer;color:var(--ink-2);font-size:13px}
+.booking-latlng .booking-form-grid{margin-top:10px}
+.booking-loc-ok{color:#2e7d32;font-size:13px}
+@media (max-width:767px){.booking-service-form.booking-labeled-form,.booking-mini-form.booking-labeled-form:not(.booking-service-form){grid-template-columns:1fr}}
+.booking-location-box .booking-inline-actions{justify-content:flex-start}
+.booking-labeled-form input,.booking-labeled-form select,.booking-location-box input,.auth-barber-panel select{box-sizing:border-box;min-width:0}

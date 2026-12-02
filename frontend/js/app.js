@@ -22,7 +22,7 @@ import { saveToDB, removeHistoryRow, filterHistory, exportCSV } from "./ui/histo
 import { saveProfile, setAccent } from "./ui/profileScreen.js";
 import { approveBarberApplication, rejectBarberApplication } from "./ui/adminScreen.js";
 import { submitFeedback, updateFeedbackCount, loadAdminFeedback, setFeedbackStatus } from "./ui/feedbackScreen.js";
-import { showBookingTab,useBookingLocation,searchBarberShops,openShopBooking,loadBookingSlots,selectBookingSlot,submitBarberBooking,cancelMyBooking,fillNewShopLocation,submitNewShop,selectManagedShop,addShopBarber,addShopService,saveShopHours,manageBookingAction,openCustomerShopChat,openShopChat,sendShopChat,closeShopChat } from "./ui/bookingScreen.js";
+import { showBookingTab,useBookingLocation,searchBarberShops,openShopBooking,loadBookingSlots,selectBookingSlot,submitBarberBooking,cancelMyBooking,fillNewShopLocation,readShopMapLink,showShopLocStatus,submitNewShop,selectManagedShop,addShopBarber,addShopService,saveShopHours,manageBookingAction,openCustomerShopChat,openShopChat,sendShopChat,closeShopChat } from "./ui/bookingScreen.js";
 
 Object.assign(window, {
     // auth / navigation
@@ -49,7 +49,7 @@ Object.assign(window, {
     // feedback / contact admin
     submitFeedback, updateFeedbackCount, loadAdminFeedback, setFeedbackStatus,
     // booking
-    showBookingTab,useBookingLocation,searchBarberShops,openShopBooking,loadBookingSlots,selectBookingSlot,submitBarberBooking,cancelMyBooking,fillNewShopLocation,submitNewShop,selectManagedShop,addShopBarber,addShopService,saveShopHours,manageBookingAction,openCustomerShopChat,openShopChat,sendShopChat,closeShopChat
+    showBookingTab,useBookingLocation,searchBarberShops,openShopBooking,loadBookingSlots,selectBookingSlot,submitBarberBooking,cancelMyBooking,fillNewShopLocation,readShopMapLink,showShopLocStatus,submitNewShop,selectManagedShop,addShopBarber,addShopService,saveShopHours,manageBookingAction,openCustomerShopChat,openShopChat,sendShopChat,closeShopChat
 });
 
 // ---- On page load: if a JWT is already stored (from a previous visit),
