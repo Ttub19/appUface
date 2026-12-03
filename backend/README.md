@@ -148,10 +148,10 @@ Auth ใช้ `Authorization: Bearer <token>` header หลัง login (มา
 
 | ตัวแปร | ค่าเริ่มต้น | ความหมาย |
 |---|---|---|
-| `FACE_SHAPE_MAX_MODELS` | `2` | เก็บโมเดลกี่เพศไว้ใน RAM พร้อมกัน (1 เพศ = ทั้ง 3 fold) — RAM ไม่พอให้ตั้ง `1` |
+| `FACE_SHAPE_MAX_MODELS` | `0` (ทั้งหมด) | เก็บโมเดลกี่ชุดไว้ใน RAM พร้อมกัน (1 ชุด = ทุก fold ของรุ่น/เพศนั้น) — server RAM น้อย (เช่น 512 MB) ให้ตั้ง `1`–`2` |
 | `FACE_SHAPE_ENSEMBLE` | ทั้งหมด | ใช้แค่ N fold แรก — ถ้าเซิร์ฟเวอร์ช้าเกินไปตั้ง `1` |
 | `FACE_SHAPE_TTA` | ตาม `class_names.json` | `0` = ปิดการทายภาพกลับซ้าย-ขวา (เร็วขึ้นเท่าตัว) |
-| `FACE_SHAPE_THREADS` | `1` | จำนวน thread ต่อโมเดล |
+| `FACE_SHAPE_THREADS` | ไม่เกิน 4 (ตามจำนวน CPU) | จำนวน thread ต่อโมเดล |
 
 - ไม่มีโมเดลในเครื่อง dev? ตั้ง `FACE_SHAPE_PREDICTOR=mock` เพื่อใช้ผลสุ่มชั่วคราว
 - เปลี่ยนโมเดลใหม่: รัน `python scripts/split_model.py <ไฟล์ .tflite ...>` แล้ววาง `class_names.json` ใหม่จาก Kaggle

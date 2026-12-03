@@ -6,6 +6,7 @@ import { apiClient } from "../apiClient.js";
 import { updateFavBadge } from "./favoritesScreen.js";
 import { faceData } from "../data.js";
 import { renderResultHairRecs } from "./hairScreen.js";
+import { buildShareCard, shareCard } from "../shareUtils.js";
 
 /** Brings the photo frame into view when it's off-screen (e.g. on phones, below the buttons). */
 function revealPreviewFrame() {
@@ -16,10 +17,10 @@ function revealPreviewFrame() {
 }
 
 // ---------- Image size ----------
-// Phone photos are 3-12 MB. Sending them as-is is slow on mobile data, can time out,
-// and makes the server (512 MB on Render's free plan) run out of memory. The model
-// only looks at a 320 px face crop, so 1280 px on the long side loses nothing.
-const MAX_UPLOAD_SIDE = 1280;
+// Phone photos are 3-12 MB, which is slow to send on mobile data. The model only looks at a
+// 320 px face crop; 1920 px on the long side keeps the photo sharp for hair try-on and history
+// while staying well under the server's size limits (~1 MB JPEG).
+const MAX_UPLOAD_SIDE = 1920;
 
 /** Draws an image source onto a canvas no larger than MAX_UPLOAD_SIDE and returns a JPEG data URL. */
 function toUploadDataUrl(source, width, height, { mirror = false } = {}) {
@@ -124,7 +125,7 @@ const FALLBACK_MODELS = [
     { id: "v3", label: "Core", badge: "รุ่นแรก", tech: "ResNet50",
       detail: "โมเดลรุ่นแรกของ uShape เก็บไว้ให้ลองเทียบผลกับ Vision", genders: ["female", "male"], default: false },
 ];
-// Shown until GET /scans/models answers (Render's free server can take ~1 min to wake up), so the
+// Shown until GET /scans/models answers (the server may still be starting up), so the
 // picker never disappears; the server's list replaces it, and the result line says which model answered.
 let scanModels = FALLBACK_MODELS;
 
@@ -205,7 +206,7 @@ export async function loadScanModels(attempt = 1) {
         renderModelPicker();
     } catch (err) {
         console.warn(`GET /scans/models failed (attempt ${attempt}), keeping the built-in list:`, err);
-        if (attempt < 4) setTimeout(() => loadScanModels(attempt + 1), 15000);   // server may be waking up
+        if (attempt < 4) setTimeout(() => loadScanModels(attempt + 1), 15000);   // server may still be starting
     }
 }
 
@@ -300,9 +301,37 @@ function renderRunnerUp(ranking) {
     document.getElementById("res-second-confidence").innerText = `${Number(second.confidence).toFixed(1)}%`;
 }
 
-export function shareResult() {
-    if (!appState.resultObj) return;
-    showToast(`คัดลอกลิงก์ผลลัพธ์ "${appState.resultObj.name}" ไปยังคลิปบอร์ดแล้ว`, "info");
+let sharingResult = false;
+
+/** Shares the face-shape result as an image card (photo + shape + confidence). */
+export async function shareResult() {
+    if (!appState.resultObj || sharingResult) return;
+    sharingResult = true;
+    const name = document.getElementById("res-shape").innerText || appState.resultObj.name;
+    const confidence = document.getElementById("res-confidence").innerText;
+    const model = appState.lastModelVersion ? ` · โมเดล ${modelLabel(appState.lastModelVersion)}` : "";
+    const second = appState.lastRunnerUp;
+    try {
+        const blob = await buildShareCard({
+            title: "รูปหน้าของฉันคือ",
+            headline: name,
+            sub: `ตรงกัน ${confidence}${model}`,
+            photo: appState.selectedImg,
+            rows: second ? [{ label: "ใกล้เคียงรองลงมา", value: `${second.face_shape_name} ${Number(second.confidence).toFixed(1)}%` }] : [],
+        });
+        const how = await shareCard({
+            blob,
+            filename: `ushape-${appState.resultObj.id}.png`,
+            title: "uShape · รูปหน้าของฉัน",
+            text: `รูปหน้าของฉันคือ ${name} (${confidence}) วิเคราะห์ด้วย uShape`,
+        });
+        if (how === "downloaded") showToast("บันทึกรูปผลวิเคราะห์แล้ว และคัดลอกข้อความพร้อมลิงก์ไว้ให้", "success");
+    } catch (err) {
+        console.error(err);
+        showToast("สร้างรูปสำหรับแชร์ไม่สำเร็จ กรุณาลองใหม่", "error");
+    } finally {
+        sharingResult = false;
+    }
 }
 
 function findMatchingFavorite() {

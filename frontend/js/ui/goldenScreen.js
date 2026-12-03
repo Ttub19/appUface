@@ -5,6 +5,7 @@ import { GoldenRatioCalc, GoldenRatioStabilizer } from "../goldenRatioCalc.js";
 import { ArRenderer } from "../arRenderer.js";
 import { clamp } from "../landmarks.js";
 import { apiClient } from "../apiClient.js";
+import { buildShareCard, shareCard } from "../shareUtils.js";
 
 let goldenSession = null;
 let goldenFrameCount = 0;
@@ -12,10 +13,18 @@ let lastMetrics = null;
 const goldenStabilizer = new GoldenRatioStabilizer();
 
 function setGoldenSaveEnabled(enabled) {
-    const button = document.getElementById("golden-save-btn");
-    button.disabled = !enabled;
-    button.classList.toggle("opacity-50", !enabled);
-    button.classList.toggle("cursor-not-allowed", !enabled);
+    for (const id of ["golden-save-btn", "golden-share-btn"]) {
+        const button = document.getElementById(id);
+        if (!button) continue;
+        button.disabled = !enabled;
+        button.classList.toggle("opacity-50", !enabled);
+        button.classList.toggle("cursor-not-allowed", !enabled);
+    }
+}
+
+function overallLabel(score) {
+    return score >= 85 ? "สัดส่วนใกล้เคียงอัตราส่วนทองคำมาก"
+        : score >= 65 ? "สัดส่วนอยู่ในเกณฑ์ดี" : "มีความแตกต่างจากอัตราส่วนทองคำอยู่บ้าง";
 }
 
 export async function startGoldenSession() {
@@ -43,6 +52,7 @@ export async function startGoldenSession() {
         openBtn.classList.add("hidden");
         stopBtn.classList.remove("hidden");
         document.getElementById("golden-save-btn").classList.remove("hidden");
+        document.getElementById("golden-share-btn").classList.remove("hidden");
         setGoldenSaveEnabled(false);
         showToast("เปิดกล้องแล้ว หันหน้าตรงค้างไว้สักครู่", "success");
     } catch (err) {
@@ -67,6 +77,7 @@ export function stopGoldenSession() {
     document.getElementById("golden-placeholder").classList.remove("hidden");
     document.getElementById("golden-open-btn").classList.remove("hidden");
     document.getElementById("golden-save-btn").classList.add("hidden");
+    document.getElementById("golden-share-btn").classList.add("hidden");
     document.getElementById("golden-stop-btn").classList.add("hidden");
     document.getElementById("golden-face-hint").classList.add("hidden");
 }
@@ -117,9 +128,7 @@ function onGoldenFrame(landmarks, w, h) {
 function updateGoldenScoreUI(m) {
     document.getElementById("golden-overall-score").innerText = Math.round(m.overall);
     document.getElementById("golden-score-ring")?.style.setProperty("--pct", clamp(m.overall, 0, 100));
-    document.getElementById("golden-overall-label").innerText = m.overall >= 85
-        ? "สัดส่วนใกล้เคียงอัตราส่วนทองคำมาก"
-        : m.overall >= 65 ? "สัดส่วนอยู่ในเกณฑ์ดี" : "มีความแตกต่างจากอัตราส่วนทองคำอยู่บ้าง";
+    document.getElementById("golden-overall-label").innerText = overallLabel(m.overall);
 
     const thirdIds = ["golden-third-1", "golden-third-2", "golden-third-3"];
     const barIds = ["golden-bar-1", "golden-bar-2", "golden-bar-3"];
@@ -158,5 +167,47 @@ export async function saveGoldenRatioResult() {
     } catch (err) {
         console.error(err);
         showToast(err.message || "บันทึกผลวิเคราะห์ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง", "error");
+    }
+}
+
+let sharing = false;
+
+/** Shares the current (stable) golden-ratio result as an image card: camera frame + mesh + scores. */
+export async function shareGoldenRatioResult() {
+    if (!lastMetrics?.stable) {
+        showToast("ผลยังไม่นิ่ง กรุณาหันหน้าตรงและอยู่นิ่งสักครู่", "error");
+        return;
+    }
+    if (sharing) return;
+    sharing = true;
+    const m = lastMetrics;
+    const score = Math.round(m.overall);
+    try {
+        const blob = await buildShareCard({
+            title: "วัดสัดส่วนใบหน้ากับอัตราส่วนทองคำ",
+            headline: `${score} / 100`,
+            sub: overallLabel(m.overall),
+            layers: [document.getElementById("golden-video"), document.getElementById("golden-canvas")],
+            mirror: true,
+            rows: [
+                { label: "หน้าผาก", value: `${m.thirds[0].toFixed(1)}%`, pct: m.thirds[0] },
+                { label: "คิ้ว–ปลายจมูก", value: `${m.thirds[1].toFixed(1)}%`, pct: m.thirds[1] },
+                { label: "ปลายจมูก–คาง", value: `${m.thirds[2].toFixed(1)}%`, pct: m.thirds[2] },
+                { label: "ยาว : กว้าง (ทองคำ 1.618)", value: `${m.ratio.toFixed(2)} : 1`, pct: m.ratioScore },
+                { label: "สมมาตรซ้าย–ขวา", value: `${Math.round(m.symmetryScore)}%`, pct: m.symmetryScore },
+            ],
+        });
+        const how = await shareCard({
+            blob,
+            filename: `ushape-golden-ratio-${score}.png`,
+            title: "uShape · สัดส่วนใบหน้า",
+            text: `สัดส่วนใบหน้าของฉันได้ ${score}/100 เมื่อเทียบกับอัตราส่วนทองคำ (uShape)`,
+        });
+        if (how === "downloaded") showToast("บันทึกรูปผลวัดสัดส่วนแล้ว และคัดลอกข้อความพร้อมลิงก์ไว้ให้", "success");
+    } catch (err) {
+        console.error(err);
+        showToast("สร้างรูปสำหรับแชร์ไม่สำเร็จ กรุณาลองใหม่", "error");
+    } finally {
+        sharing = false;
     }
 }

@@ -3,7 +3,7 @@ import { apiClient } from "../apiClient.js";
 import { appState } from "../state.js";
 import { faceData } from "../data.js";
 import { navigateTo } from "./navigation.js";
-import { HairPhotoSession } from "../hairTryOn/hairTryOnEngine.js";
+import { HairPhotoSession, loadHairPhotoModels } from "../hairTryOn/hairTryOnEngine.js";
 import {
     HAIR_CATEGORIES, HAIR_STYLES, filterHairStyles, genderCategory, getHairStyle, loadHairImage, preloadHairImages, recommendHairStyles,
 } from "../hairTryOn/hairAssets.js";
@@ -105,7 +105,7 @@ export function initHairScreen() {
  */
 export function tryHairStyle(id) {
     if (appState.currentRole === "guest") {
-        showToast("เข้าสู่ระบบหรือสมัครสมาชิกฟรี เพื่อลองทรงผมผ่านกล้อง", "info");
+        showToast("เข้าสู่ระบบหรือสมัครสมาชิกฟรี เพื่อลองทรงผมบนรูปของคุณ", "info");
         return;
     }
     navigateTo("screen-hairstyle");
@@ -149,6 +149,14 @@ export function renderResultHairRecs(shapeId, gender) {
         card.append(img, name, why, cta);
         return card;
     }));
+    // The try-on models (~10 s to download the first time) load while the user reads the result,
+    // so "ลองทรงนี้" opens straight onto the photo instead of waiting behind a spinner.
+    if (appState.currentRole !== "guest" && styles.length) {
+        setTimeout(() => {
+            loadHairPhotoModels().catch(() => {});
+            preloadHairImages(styles);
+        }, 1200);
+    }
 }
 
 export function setHairShapeFilter(shape) {

@@ -34,9 +34,11 @@ falls back to the original EfficientNetB1 model (face_shape_effnetb1.keras,
 80.4% on the 1,000-image test set, needs TensorFlow) when its files are present.
 
 Env:
-  FACE_SHAPE_MAX_MODELS  how many gender models (each = its whole ensemble) stay in RAM (default 2)
+  FACE_SHAPE_MAX_MODELS  how many models (each = its whole ensemble) stay in RAM (default 0 = all of them;
+                         set 1-2 on a small server, e.g. 512 MB)
   FACE_SHAPE_ENSEMBLE    use only the first N models of each ensemble (default: all) - faster on a slow CPU
   FACE_SHAPE_TTA         "0" turns the mirrored second pass off (default: as class_names.json says)
+  FACE_SHAPE_THREADS     CPU threads per model (default: up to 4, never more than the machine has)
 
 `MockFaceShapePredictor` (random result) is kept for development without
 TensorFlow: set FACE_SHAPE_PREDICTOR=mock.
@@ -270,6 +272,14 @@ def apply_preprocess(arr, name: str):
         raise ModelUnavailableError(f"ไม่รู้จัก preprocess แบบ {name!r} ใน {CLASS_FILE}") from exc
 
 
+def _default_threads() -> int:
+    """FACE_SHAPE_THREADS, else up to 4 threads (never more than the machine has)."""
+    env = os.getenv("FACE_SHAPE_THREADS", "").strip()
+    if env:
+        return max(1, int(env))
+    return max(1, min(4, os.cpu_count() or 1))
+
+
 class TFLiteModel:
     """One .tflite classifier on LiteRT. predict(batch (n, h, w, 3) float32) -> (n, classes)."""
 
@@ -286,7 +296,7 @@ class TFLiteModel:
                     raise ModelUnavailableError(
                         "เซิร์ฟเวอร์ยังไม่ได้ติดตั้ง LiteRT — รัน pip install -r requirements.txt") from exc
         self.name = path.name
-        self._interp = Interpreter(model_path=str(path), num_threads=threads or int(os.getenv("FACE_SHAPE_THREADS", "1")))
+        self._interp = Interpreter(model_path=str(path), num_threads=threads or _default_threads())
         self._in = self._interp.get_input_details()[0]["index"]
         self._out = self._interp.get_output_details()[0]["index"]
         self._batch = None
@@ -367,13 +377,14 @@ class KerasFaceShapePredictor(FaceShapePredictor):
         self._specs = {}
         self._meta = {}
         self._models = {}           # spec key -> list of loaded models (most recently used last)
-        # each gender model (its whole ensemble) costs RAM; Render free has 512 MB
-        self._max_loaded = max_loaded or int(os.getenv("FACE_SHAPE_MAX_MODELS", "2"))
+        # each model (its whole ensemble) costs ~0.15-0.25 GB of RAM; 0 = keep every model loaded
+        self._max_loaded = max_loaded if max_loaded is not None else int(os.getenv("FACE_SHAPE_MAX_MODELS", "0") or 0)
 
     def warm_up(self) -> None:
         with self._lock:
             self._prepare()
-            for key in [k for k in self._specs if "@" not in k][: self._max_loaded]:   # default versions first
+            keys = sorted(self._specs, key=lambda k: "@" in k)    # default versions first
+            for key in keys[: self._max_loaded] if self._max_loaded > 0 else keys:
                 self._get_model(key)
 
     def _prepare(self) -> None:
@@ -411,7 +422,7 @@ class KerasFaceShapePredictor(FaceShapePredictor):
         if same_files:                                         # e.g. "default" is the female model
             self._models[key] = self._models[same_files[0]]
             return self._models[key]
-        while len({self._specs[k]["files"] for k in self._models}) >= self._max_loaded:
+        while self._max_loaded > 0 and len({self._specs[k]["files"] for k in self._models}) >= self._max_loaded:
             evicted = next(iter(self._models))
             dropped = self._models.pop(evicted)
             if not any(m is dropped for m in self._models.values()):

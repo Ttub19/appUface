@@ -472,7 +472,10 @@ export class HairPhotoSession {
                 this.hairlineLift = Math.min(HAIRLINE_LIFT_RANGE[1], Math.max(HAIRLINE_LIFT_RANGE[0], lift * HAIR_LANDMARK_WIDTH_RATIO));
             }
         }
-        this.face = { landmarks, pose, headWidthPx: new HeadScaleFusion().update(landmarks, w, h, pose) };
+        this.face = {
+            landmarks, pose, headWidthPx: new HeadScaleFusion().update(landmarks, w, h, pose),
+            ellipse: faceEllipse(landmarks, w, h),
+        };
         this.prepared.clear();                       // "เหมือนผมฉัน" depends on this photo's hair colour
         if (this.style && this.rawImage) this.styleImage = this._preparedFor(this.style, this.rawImage);
         this.render();
@@ -521,9 +524,88 @@ export class HairPhotoSession {
         ctx.save();
         ctx.clearRect(0, 0, w, h);
         ctx.drawImage(this.base, 0, 0);
-        if (this.eraseEnabled) this.eraser.draw(ctx, w, h);
+        if (this.eraseEnabled) {
+            this.eraser.draw(ctx, w, h);
+            this._drawScalp(ctx);
+        }
         this._drawHair(ctx, true);
         ctx.restore();
+    }
+
+    /**
+     * Where the old hair was erased on top of the head, paint a soft scalp layer in the new
+     * hair's colour. Without it a style shorter than the user's own hair leaves the skull filled
+     * with blurred background, so the head looks like an egg with a seam above the forehead.
+     * The forehead (face ellipse) keeps its skin fill; the sides below the ears keep the
+     * background fill (long hair that fell on the shoulders is gone).
+     */
+    _drawScalp(ctx) {
+        const e = this.face?.ellipse;
+        if (!e || !this.eraser.ready || !this.styleImage) return;
+        const rgb = this._scalpRgb();
+        if (!rgb) return;
+        const { width: w, height: h } = this.base;
+        const layer = this._scalpLayer ??= document.createElement("canvas");
+        if (layer.width !== w || layer.height !== h) { layer.width = w; layer.height = h; }
+        const lc = layer.getContext("2d");
+        const feather = Math.max(2, Math.round(e.rx * .12));
+        const filters = canvasFilterSupported();
+        lc.save();
+        lc.clearRect(0, 0, w, h);
+        if (filters) lc.filter = `blur(${feather}px)`;
+        lc.translate(e.cx, e.cy);
+        lc.rotate(e.angle);
+        // skull: from a little above the hairline down to about ear level
+        const grad = lc.createLinearGradient(0, -e.ry * 1.4, 0, e.ry * .35);
+        grad.addColorStop(0, `rgb(${rgb.map((v) => Math.round(v * .8)).join(",")})`);
+        grad.addColorStop(1, `rgb(${rgb.join(",")})`);
+        lc.fillStyle = grad;
+        lc.beginPath();
+        lc.ellipse(0, -e.ry * .5, e.rx * 1.15, e.ry * .85, 0, 0, Math.PI * 2);
+        lc.fill();
+        lc.restore();
+        // only where the old hair was erased
+        lc.save();
+        lc.globalCompositeOperation = "destination-in";
+        lc.drawImage(this.eraser.canvas, 0, 0, w, h);
+        // never on the face itself (slightly narrower than the face ellipse: temples grow hair)
+        lc.globalCompositeOperation = "destination-out";
+        if (filters) lc.filter = `blur(${feather}px)`;
+        lc.translate(e.cx, e.cy);
+        lc.rotate(e.angle);
+        lc.beginPath();
+        lc.ellipse(0, e.ry * .02, e.rx * .9, e.ry * .98, 0, 0, Math.PI * 2);
+        lc.fill();
+        lc.restore();
+
+        ctx.save();
+        if (this.colorId !== "mine" && filters) ctx.filter = `brightness(${lightingFactor(this.eraser.colors.skin).toFixed(3)})`;
+        ctx.globalAlpha = .9;
+        ctx.drawImage(layer, 0, 0);
+        ctx.restore();
+    }
+
+    /** Average colour of the drawn hairstyle (cached per prepared image). */
+    _scalpRgb() {
+        const img = this.styleImage;
+        if (this._scalpFor === img) return this._scalpColor;
+        let rgb = null;
+        try {
+            const c = document.createElement("canvas");
+            c.width = 48; c.height = 48;
+            const cx = c.getContext("2d", { willReadFrequently: true });
+            cx.drawImage(img, 0, 0, 48, 48);
+            const d = cx.getImageData(0, 0, 48, 48).data;
+            let r = 0, g = 0, b = 0, k = 0;
+            for (let i = 0; i < d.length; i += 4) {
+                if (d[i + 3] < 200) continue;
+                r += d[i]; g += d[i + 1]; b += d[i + 2]; k++;
+            }
+            if (k) rgb = [r / k, g / k, b / k].map((v) => Math.round(v * .85));   // roots read a bit darker
+        } catch { rgb = null; }
+        this._scalpFor = img;
+        this._scalpColor = rgb;
+        return rgb;
     }
 
     /** Draws the chosen hairstyle in photo space (lighting = match the room, off for masks). */
