@@ -10,7 +10,10 @@ import { buildShareCard, shareCard } from "../shareUtils.js";
 let goldenSession = null;
 let goldenFrameCount = 0;
 let lastMetrics = null;
+let frozen = false;          // after "บันทึกผล": camera off, last frame + result kept until "วัดใหม่"
 const goldenStabilizer = new GoldenRatioStabilizer();
+const START_LABEL = '<i class="fa-solid fa-camera"></i>เริ่มวัดสัดส่วน';
+const AGAIN_LABEL = '<i class="fa-solid fa-rotate-right"></i>วัดใหม่';
 
 function setGoldenSaveEnabled(enabled) {
     for (const id of ["golden-save-btn", "golden-share-btn"]) {
@@ -35,9 +38,12 @@ export async function startGoldenSession() {
     const video = document.getElementById("golden-video");
     const canvas = document.getElementById("golden-canvas");
 
+    if (goldenSession) { goldenSession.stop(); goldenSession = null; }
+    frozen = false;
     goldenFrameCount = 0;
     lastMetrics = null;
     goldenStabilizer.reset();
+    setSaveButtonSaved(false);
     loading.classList.remove("hidden");
     openBtn.disabled = true;
     openBtn.classList.add("opacity-60", "cursor-not-allowed");
@@ -68,6 +74,9 @@ export async function startGoldenSession() {
 
 export function stopGoldenSession() {
     if (goldenSession) { goldenSession.stop(); goldenSession = null; }
+    frozen = false;
+    setSaveButtonSaved(false);
+    document.getElementById("golden-open-btn").innerHTML = START_LABEL;
     lastMetrics = null;
     goldenFrameCount = 0;
     goldenStabilizer.reset();
@@ -83,6 +92,7 @@ export function stopGoldenSession() {
 }
 
 function onGoldenFrame(landmarks, w, h) {
+    if (frozen) return;
     const canvas = document.getElementById("golden-canvas");
     const hint = document.getElementById("golden-face-hint");
     if (!canvas) return;
@@ -143,6 +153,42 @@ function updateGoldenScoreUI(m) {
     document.getElementById("golden-bar-symmetry").style.width = clamp(m.symmetryScore, 0, 100) + "%";
 }
 
+function setSaveButtonSaved(saved) {
+    const btn = document.getElementById("golden-save-btn");
+    if (!btn) return;
+    btn.innerHTML = saved ? '<i class="fa-solid fa-check"></i>บันทึกแล้ว' : '<i class="fa-regular fa-bookmark"></i>บันทึกผล';
+}
+
+/**
+ * Stops the live analysis and keeps what was saved on screen: the camera frame is baked
+ * under the mesh, the camera is switched off, and the scores stay as they were.
+ * "วัดใหม่" (the start button) begins a fresh measurement.
+ */
+function freezeGoldenResult() {
+    const video = document.getElementById("golden-video");
+    const canvas = document.getElementById("golden-canvas");
+    if (video?.videoWidth && canvas?.width) {
+        const ctx = canvas.getContext("2d");
+        ctx.save();
+        ctx.globalCompositeOperation = "destination-over";      // frame goes under the mesh
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        ctx.restore();
+    }
+    frozen = true;
+    if (goldenSession) { goldenSession.stop(); goldenSession = null; }
+    video?.classList.add("hidden");
+    document.getElementById("golden-face-hint")?.classList.add("hidden");
+    document.getElementById("golden-stop-btn").classList.add("hidden");
+    const openBtn = document.getElementById("golden-open-btn");
+    openBtn.innerHTML = AGAIN_LABEL;
+    openBtn.classList.remove("hidden");
+    setGoldenSaveEnabled(false);                                 // saved once; measure again to save again
+    setSaveButtonSaved(true);
+    const share = document.getElementById("golden-share-btn");
+    share.disabled = false;
+    share.classList.remove("opacity-50", "cursor-not-allowed");
+}
+
 /** Persists the most recently computed Golden Ratio metrics snapshot to the backend. */
 export async function saveGoldenRatioResult() {
     if (appState.currentRole === "guest") {
@@ -163,7 +209,8 @@ export async function saveGoldenRatioResult() {
             symmetry_score: lastMetrics.symmetryScore,
             overall_score: lastMetrics.overall,
         });
-        showToast("บันทึกผลวัดสัดส่วนใบหน้าแล้ว", "success");
+        freezeGoldenResult();
+        showToast("บันทึกผลแล้ว กด \"วัดใหม่\" เมื่อต้องการวัดอีกครั้ง", "success");
     } catch (err) {
         console.error(err);
         showToast(err.message || "บันทึกผลวิเคราะห์ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง", "error");
@@ -187,7 +234,10 @@ export async function shareGoldenRatioResult() {
             title: "วัดสัดส่วนใบหน้ากับอัตราส่วนทองคำ",
             headline: `${score} / 100`,
             sub: overallLabel(m.overall),
-            layers: [document.getElementById("golden-video"), document.getElementById("golden-canvas")],
+            // frozen: the frame is already baked into the mesh canvas
+            layers: frozen
+                ? [document.getElementById("golden-canvas")]
+                : [document.getElementById("golden-video"), document.getElementById("golden-canvas")],
             mirror: true,
             rows: [
                 { label: "หน้าผาก", value: `${m.thirds[0].toFixed(1)}%`, pct: m.thirds[0] },
