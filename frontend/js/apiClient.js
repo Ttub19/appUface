@@ -12,7 +12,13 @@
  */
 const API_BASE_URL = window.__API_BASE_URL__ || "/api";
 const TOKEN_STORAGE_KEY = "faceShapeAi.accessToken";
-function wsUrl(path){const u=new URL(`${API_BASE_URL}${path}`,window.location.origin);u.protocol=u.protocol==="https:"?"wss:":"ws:";const t=getToken();if(t)u.searchParams.set("token",t);return u.toString()}
+function wsUrl(path){const u=new URL(`${API_BASE_URL}${path}`,window.location.origin);u.protocol=u.protocol==="https:"?"wss:":"ws:";return u.toString()}
+// The chat socket authenticates with its first message, so the token never appears in a URL (and server logs).
+function openAuthedSocket(path){const ws=new WebSocket(wsUrl(path));ws.addEventListener("open",()=>ws.send(JSON.stringify({type:"auth",token:getToken()||""})),{once:true});return ws}
+
+/** Fired once when a request made with a stored token comes back 401 (expired or revoked session). */
+export const AUTH_EXPIRED_EVENT="faceShapeAi:auth-expired";
+function signalExpiredSession(){if(!getToken())return;setToken(null);window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT))}
 
 function getToken() {
     return localStorage.getItem(TOKEN_STORAGE_KEY);
@@ -52,6 +58,7 @@ async function request(method, path, { body, auth = true } = {}) {
     }
 
     if (!response.ok) {
+        if (response.status === 401 && headers.Authorization) signalExpiredSession();
         throw new Error(await extractErrorMessage(response));
     }
     if (response.status === 204) return null;
@@ -163,7 +170,10 @@ export const apiClient = {
         const response = await fetch(`${API_BASE_URL}/scans/export.csv`, {
             headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
-        if (!response.ok) throw new Error(await extractErrorMessage(response));
+        if (!response.ok) {
+            if (response.status === 401 && token) signalExpiredSession();
+            throw new Error(await extractErrorMessage(response));
+        }
         return response.blob();
     },
 
@@ -201,7 +211,7 @@ export const apiClient = {
     getShopAvailability(id,p){const q=new URLSearchParams({date:p.date,service_id:p.serviceId,barber_member_id:p.barberMemberId});return request("GET",`/shops/${id}/availability?${q}`,{auth:false});},
     createBooking(p){return request("POST","/bookings",{body:p});}, listMyBookings(){return request("GET","/bookings/mine");}, listShopBookings(id){return request("GET",`/bookings/shop/${id}`);},
     confirmBooking(id){return request("POST",`/bookings/${id}/confirm`);}, rejectBooking(id,reason){return request("POST",`/bookings/${id}/reject`,{body:{reason}});}, cancelBooking(id,reason){return request("POST",`/bookings/${id}/cancel`,{body:{reason}});}, completeBooking(id){return request("POST",`/bookings/${id}/complete`);},
-    listShopConversations(id){return request("GET",`/shop-chat/shops/${id}/conversations`);}, getShopMessages(id,c){return request("GET",`/shop-chat/shops/${id}/${c}`);}, postShopMessage(id,c,body){return request("POST",`/shop-chat/shops/${id}/${c}`,{body:{body}});}, openShopChatSocket(id,c){return new WebSocket(wsUrl(`/shop-chat/ws/${id}/${c}`));},
+    listShopConversations(id){return request("GET",`/shop-chat/shops/${id}/conversations`);}, getShopMessages(id,c){return request("GET",`/shop-chat/shops/${id}/${c}`);}, postShopMessage(id,c,body){return request("POST",`/shop-chat/shops/${id}/${c}`,{body:{body}});}, openShopChatSocket(id,c){return openAuthedSocket(`/shop-chat/ws/${id}/${c}`);},
 
     // ---- Admin ----
     getAdminStats() { return request("GET", "/admin/stats"); },

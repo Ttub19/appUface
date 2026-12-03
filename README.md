@@ -11,7 +11,7 @@ Browser ──▶ nginx (web:80, expose 5173) ──▶ /api/* proxy ──▶ F
 ```
 
 - Browser เรียก `fetch('/api/...')` ไปที่ nginx (origin เดียวกับหน้าเว็บ) → nginx proxy ต่อไปยัง FastAPI container → ไม่มีปัญหา CORS เลยในโหมด docker-compose
-- MediaPipe Face Mesh (ติดตามใบหน้า/คำนวณ Golden Ratio/AR แว่น-ทรงผม) ยังทำงาน **ฝั่ง client ทั้งหมด** เหมือนเดิม ไม่ได้ผ่าน backend — backend มีหน้าที่ auth, เก็บผลลัพธ์ (history/favorites/golden-ratio snapshot), และรันโมเดลจริง (EfficientNetB1, `backend/models/`) สำหรับ face-shape classification
+- MediaPipe Face Mesh (ติดตามใบหน้า/คำนวณ Golden Ratio/AR แว่น-ทรงผม) ยังทำงาน **ฝั่ง client ทั้งหมด** เหมือนเดิม ไม่ได้ผ่าน backend — backend มีหน้าที่ auth, เก็บผลลัพธ์ (history/favorites/golden-ratio snapshot), และรันโมเดลจริง (ConvNeXt "Vision" / ResNet50 "Core" แบบ `.tflite` บน LiteRT, `backend/models/`) สำหรับ face-shape classification
 
 ## โครงสร้างโปรเจกต์
 
@@ -45,7 +45,7 @@ docker compose up --build
 1. เปิด http://localhost:5173 → หน้า login
 2. กด **"สมัครสมาชิก"** เพื่อสร้างบัญชีใหม่ (หรือกด **"เข้าใช้งานแบบผู้เยี่ยมชม"** เพื่อดูผลวิเคราะห์ได้โดยไม่ต้องมีบัญชี แต่บันทึกอะไรไม่ได้)
 3. หลัง login แล้วใช้งานได้ทุกฟีเจอร์: สแกน/วิเคราะห์หน้า (บันทึกจริงลง PostgreSQL), Golden Ratio Analysis, ลองแว่น/ทรงผมเสมือนจริงผ่านกล้อง, รายการโปรด, ประวัติ (ลบ/ค้นหา/export CSV จริง), โปรไฟล์ + ธีมสี (บันทึกจริง)
-4. ถ้าต้องการดู Admin dashboard: ต้องตั้ง role ผู้ใช้เป็น `admin` ในฐานข้อมูลเอง (ไม่มี UI ให้เปลี่ยน role เพื่อความปลอดภัย) — ดูวิธีด้านล่าง
+4. ถ้าต้องการดู Admin dashboard: ใส่อีเมลของบัญชีใน env `ADMIN_EMAILS` (วิธีที่ง่ายที่สุด) หรือตั้ง role เป็น `admin` ในฐานข้อมูลเอง — ไม่มี UI/API ให้เปลี่ยน role เพื่อความปลอดภัย ดูวิธีด้านล่าง
 
 ### ตั้งให้บัญชีหนึ่งเป็น admin
 

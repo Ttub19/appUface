@@ -1,5 +1,7 @@
 const META={pending:["รอยืนยัน","warning"],confirmed:["ยืนยันแล้ว","success"],rejected:["ร้านปฏิเสธ","danger"],cancelled:["ยกเลิกแล้ว","neutral"],completed:["เสร็จสิ้น","info"]};
 export const escapeHtml=v=>String(v??"").replace(/[&<>'"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","'":"&#39;",'"':"&quot;"})[c]);
+/** Only inline data:image URLs are shown as stored photos; anything else becomes an empty src. */
+export const safeImageSrc=v=>/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(String(v??""))?String(v):"";
 export function parseTags(v){const seen=new Set;return String(v??"").split(",").map(x=>x.trim()).filter(x=>{const k=x.toLowerCase();if(!x||seen.has(k))return false;seen.add(k);return true}).slice(0,20)}
 export function statusMeta(v){const m=META[v]||[v||"ไม่ทราบสถานะ","neutral"];return{label:m[0],tone:m[1]}}
 export function thaiDate(v){const d=new Date(v);return Number.isNaN(d.getTime())?"-":new Intl.DateTimeFormat("th-TH",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Bangkok"}).format(d)}

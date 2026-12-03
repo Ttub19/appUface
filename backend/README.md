@@ -29,7 +29,7 @@ face-shape-backend/
 │   │   ├── profile.py                        # GET/PUT /profile
 │   │   └── admin.py                           # GET /admin/stats (admin เท่านั้น)
 │   └── services/
-│       ├── face_shape_predictor.py            # ResNet50 แยกเพศ ensemble 3 fold + TTA บน LiteRT + mock สำหรับ dev
+│       ├── face_shape_predictor.py            # "Vision" ConvNeXt (ค่าเริ่มต้น) / "Core" ResNet50 แยกเพศ ensemble + flip TTA บน LiteRT + mock สำหรับ dev
 │       ├── image_ops.py                       # resize/preprocess แบบ NumPy (ตรงกับ TensorFlow ตอนเทรน)
 │       └── face_crop.py                       # ครอปหน้าด้วย MediaPipe แบบเดียวกับตอนเทรน
 ├── sql/schema.sql                       # DDL อ้างอิง (แอปสร้างตารางเองตอน startup ผ่าน SQLAlchemy)
@@ -116,6 +116,10 @@ Auth ใช้ `Authorization: Bearer <token>` header หลัง login (มา
 - รหัสผ่าน hash ด้วย bcrypt ก่อนเก็บ ไม่มีการเก็บ plaintext
 - JWT secret / DB credentials ต้องมาจาก `.env` เท่านั้น (ไม่มี hardcode ในโค้ด, `.env` ไม่ควร commit เข้า git)
 - CORS จำกัดเฉพาะ origin ที่อยู่ใน `CORS_ORIGINS`
+- `/auth/login` จำกัดการเดารหัส: ผิดเกิน 8 ครั้งต่ออีเมล หรือ 30 ครั้งต่อ IP ใน 15 นาที → 429 (`app/services/login_limiter.py`, นับในหน่วยความจำของ process)
+- แชต WebSocket ส่ง token เป็นข้อความแรก `{"type":"auth","token":...}` ไม่ใส่ใน URL (จะได้ไม่ติดใน access log)
+- ตัวกระจายข้อความแชตอยู่ในหน่วยความจำของ process เดียว — รัน uvicorn worker เดียว (ตาม Dockerfile) ถ้าจะเพิ่ม worker ต้องย้ายไปใช้ Redis/PostgreSQL LISTEN/NOTIFY ก่อน
+- จำกัดขนาดรูป: บันทึกประวัติ/รายการโปรดไม่เกิน ~3 MB, `/scans/predict` ~12 MB, ภาพ AI ทรงผม ~8 MB ต่อรูป; โควตาภาพ AI จองสิทธิ์ก่อนเรียกบริการ (กันยิงพร้อมกันเกินโควตา) และคืนสิทธิ์ถ้าสร้างไม่สำเร็จ
 - การเก็บรูปภาพเป็น base64 ตรงในฐานข้อมูล (คอลัมน์ `image_data_url`) เหมาะสำหรับ demo เท่านั้น — งานจริงควรอัปโหลดขึ้น object storage (S3/GCS) แล้วเก็บแค่ URL
 
 ## เชื่อมกับ Front-end
@@ -160,7 +164,7 @@ Auth ใช้ `Authorization: Bearer <token>` header หลัง login (มา
 
 | ตัวเลือก | ตั้งค่า (Render → Environment) | วิธีทำงาน |
 |---|---|---|
-| A. Cloudflare Workers AI (ฟรี) | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | หน้าเว็บส่งภาพลองผมแบบ 2D ครอปรอบศีรษะ 512×512 + mask บริเวณผม → Stable Diffusion 1.5 inpainting วาดเส้นผมใหม่เฉพาะในบริเวณผม แล้วหน้าเว็บนำกลับไปวางบนรูปเต็ม (ใบหน้าเป็นของเดิม 100%) |
+| A. Cloudflare Workers AI (ฟรี) | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | FLUX.2 [klein] (`@cf/black-forest-labs/flux-2-klein-9b`, SD 1.5 inpainting ถูก Cloudflare ปลดไปแล้ว) — โหมด `full` (ค่าเริ่มต้น): หน้าเว็บส่งรูปเต็ม + รูปทรงผมที่เลือก แล้ววางใบหน้าเดิมของผู้ใช้กลับทับผลลัพธ์ / โหมด `patch` (`CLOUDFLARE_HAIR_MODE=patch`): ส่งภาพครอปรอบศีรษะ 512×512 แล้วเก็บเฉพาะส่วนผม |
 | B. Google Gemini (คุณภาพสูง) | `GEMINI_API_KEY` (+ `HAIR_AI_PROVIDER=gemini` ถ้าใส่ทั้งสองแบบ) | ส่งรูปต้นฉบับ + รูปทรงผมที่เลือกเป็นตัวอย่าง → Gemini แก้เฉพาะผมแล้วส่งรูปทั้งรูปกลับมา |
 
 **สมัคร Cloudflare (ฟรี ไม่ต้องผูกบัตร):** dash.cloudflare.com → สมัคร/เข้าสู่ระบบ → เมนู **AI → Workers AI** → **Use REST API** → กด **Create a Workers AI API Token** แล้วคัดลอก token และ **Account ID** ที่หน้าเดียวกัน

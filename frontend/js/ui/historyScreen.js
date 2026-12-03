@@ -2,6 +2,7 @@ import { appState } from "../state.js";
 import { showToast } from "./toast.js";
 import { navigateTo } from "./navigation.js";
 import { apiClient } from "../apiClient.js";
+import { escapeHtml, safeImageSrc } from "../bookingUtils.js";
 
 export async function saveToDB() {
     if (appState.currentRole === "guest") {
@@ -41,9 +42,9 @@ export async function renderHistoryTable() {
             row.dataset.shape = scan.face_shape;
             row.dataset.id = scan.id;
             row.innerHTML = `
-                <td><img src="${scan.image_data_url || ""}" alt="" class="thumb"></td>
-                <td class="font-semibold text-[color:var(--ink)]">${scan.face_shape_name}</td>
-                <td><span class="chip chip-accent tabular-nums">${scan.confidence.toFixed(1)}%</span></td>
+                <td><img src="${safeImageSrc(scan.image_data_url)}" alt="" class="thumb"></td>
+                <td class="font-semibold text-[color:var(--ink)]">${escapeHtml(scan.face_shape_name)}</td>
+                <td><span class="chip chip-accent tabular-nums">${Number(scan.confidence).toFixed(1)}%</span></td>
                 <td class="text-[13px] text-[color:var(--ink-3)] tabular-nums">${new Date(scan.created_at).toLocaleString("th-TH")}</td>
                 <td><button class="icon-btn icon-btn-plain hover:!text-[color:var(--danger)]" onclick="removeHistoryRow(this)" aria-label="ลบประวัตินี้" title="ลบ"><i class="fa-regular fa-trash-can"></i></button></td>
             `;

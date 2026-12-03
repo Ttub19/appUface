@@ -11,6 +11,11 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, mo
 
 FaceShapeId = Literal["oval", "round", "square", "heart", "oblong"]
 
+# Size caps for base64 data URLs (4 chars per 3 bytes). The app sends JPEGs of at most 1280 px, well under these.
+STORED_IMAGE_MAX_CHARS = 4_000_000      # ~3 MB photo kept in history / favorites
+PREDICT_IMAGE_MAX_CHARS = 16_800_000    # ~12 MB, the predictor's own decode limit
+HAIR_IMAGE_MAX_CHARS = 11_200_000       # ~8 MB, hair_ai.MAX_UPLOAD_BYTES
+
 
 # ---------------------------------------------------------------------------
 # Auth / users
@@ -98,7 +103,8 @@ class BarberReview(BaseModel):
 # ---------------------------------------------------------------------------
 class PredictRequest(BaseModel):
     """Body for POST /scans/predict — accepts the same base64 data URL the front-end already produces."""
-    image_data_url: str = Field(min_length=10, description="base64 data URL of the captured/uploaded photo")
+    image_data_url: str = Field(min_length=10, max_length=PREDICT_IMAGE_MAX_CHARS,
+                                description="base64 data URL of the captured/uploaded photo")
     gender: Optional[Literal["male", "female"]] = Field(
         default=None, description="picks the gender-specific model when the server has one")
     model: Optional[str] = Field(
@@ -135,10 +141,10 @@ class ModelVariant(BaseModel):
 
 class ScanCreate(BaseModel):
     face_shape: FaceShapeId
-    face_shape_name: str
+    face_shape_name: str = Field(min_length=1, max_length=120)
     confidence: float = Field(ge=0, le=100)
     gender_pref: Optional[Literal["male", "female"]] = None
-    image_data_url: Optional[str] = None
+    image_data_url: Optional[str] = Field(default=None, max_length=STORED_IMAGE_MAX_CHARS)
 
 
 class ScanOut(BaseModel):
@@ -158,9 +164,9 @@ class ScanOut(BaseModel):
 # ---------------------------------------------------------------------------
 class FavoriteCreate(BaseModel):
     face_shape: FaceShapeId
-    face_shape_name: str
-    confidence: str
-    image_data_url: Optional[str] = None
+    face_shape_name: str = Field(min_length=1, max_length=120)
+    confidence: str = Field(max_length=16)
+    image_data_url: Optional[str] = Field(default=None, max_length=STORED_IMAGE_MAX_CHARS)
 
 
 class FavoriteOut(BaseModel):
@@ -317,11 +323,11 @@ class HairAIRequest(BaseModel):
     color_id: Optional[str] = Field(default=None, max_length=20)
     color_rgb: Optional[List[int]] = Field(default=None, min_length=3, max_length=3)
     # patch mode (Cloudflare): 512x512 head crop of the 2D try-on + hair mask (white = repaint)
-    guide_data_url: Optional[str] = None
-    mask_data_url: Optional[str] = None
+    guide_data_url: Optional[str] = Field(default=None, max_length=HAIR_IMAGE_MAX_CHARS)
+    mask_data_url: Optional[str] = Field(default=None, max_length=HAIR_IMAGE_MAX_CHARS)
     # full mode (Gemini): the original photo + the hairstyle picture as a reference
-    photo_data_url: Optional[str] = None
-    reference_data_url: Optional[str] = None
+    photo_data_url: Optional[str] = Field(default=None, max_length=HAIR_IMAGE_MAX_CHARS)
+    reference_data_url: Optional[str] = Field(default=None, max_length=HAIR_IMAGE_MAX_CHARS)
 
 
 class HairAIResponse(BaseModel):

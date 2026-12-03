@@ -358,7 +358,8 @@ class KerasFaceShapePredictor(FaceShapePredictor):
 
     def __init__(self, models_dir: Path = MODELS_DIR, max_loaded: Optional[int] = None):
         self.models_dir = Path(models_dir)
-        self._lock = threading.Lock()
+        self._lock = threading.Lock()           # setup, model loading and inference
+        self._detect_lock = threading.Lock()    # MediaPipe face crop (its own lock so it overlaps with inference)
         self._ready = False
         self._detector = None
         self._class_names = None
@@ -452,8 +453,10 @@ class KerasFaceShapePredictor(FaceShapePredictor):
             self._prepare()
             key = pick_spec_key(self._specs, gender, variant)
             spec = self._specs[key]
-            models = self._get_model(key)
+            models = self._get_model(key)     # keep a reference: a later eviction can't pull them away mid-request
+        with self._detect_lock:               # one request can crop a face while another runs the model
             batch = self._preprocess(image, spec)
+        with self._lock:
             probs = average_probs([m.predict(batch) for m in models])
         ranking = build_ranking(self._class_names, probs)
         top = ranking[0]

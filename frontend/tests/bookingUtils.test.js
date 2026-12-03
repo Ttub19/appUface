@@ -11,3 +11,11 @@ test("map links",()=>{
   assert.equal(inThailand(15.24,104.84),true);assert.equal(inThailand(3,-3),false);
   assert.match(experienceSelect("x"),/เลือกช่วงประสบการณ์/);
 });
+
+test("safeImageSrc keeps inline image data URLs and drops anything that could break out of src", async () => {
+    const { safeImageSrc } = await import("../js/bookingUtils.js");
+    assert.equal(safeImageSrc("data:image/jpeg;base64,/9j/AA=="), "data:image/jpeg;base64,/9j/AA==");
+    assert.equal(safeImageSrc('x" onerror="alert(1)'), "");
+    assert.equal(safeImageSrc("javascript:alert(1)"), "");
+    assert.equal(safeImageSrc(null), "");
+});

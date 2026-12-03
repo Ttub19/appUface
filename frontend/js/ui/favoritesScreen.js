@@ -1,6 +1,7 @@
 import { appState } from "../state.js";
 import { showToast } from "./toast.js";
 import { apiClient } from "../apiClient.js";
+import { escapeHtml, safeImageSrc } from "../bookingUtils.js";
 
 /** Re-fetches the current user's favorites from the backend into appState.favorites. No-op for guests. */
 export async function refreshFavoritesCache() {
@@ -36,14 +37,14 @@ export async function renderFavorites() {
         const card = document.createElement("div");
         card.className = "card media-card";
         card.innerHTML = `
-            <img src="${f.image_data_url || ""}" alt="">
+            <img src="${safeImageSrc(f.image_data_url)}" alt="">
             <div class="p-4 flex flex-col gap-3">
                 <div class="flex justify-between items-start gap-3">
                     <div class="min-w-0">
-                        <h4 class="font-semibold text-[15px] truncate">${f.face_shape_name}</h4>
+                        <h4 class="font-semibold text-[15px] truncate">${escapeHtml(f.face_shape_name)}</h4>
                         <p class="text-xs text-[color:var(--ink-4)] mt-0.5">${new Date(f.created_at).toLocaleString("th-TH")}</p>
                     </div>
-                    <span class="chip chip-accent shrink-0">${f.confidence}</span>
+                    <span class="chip chip-accent shrink-0">${escapeHtml(f.confidence)}</span>
                 </div>
                 <button onclick="removeFavorite(${idx})" class="btn btn-danger-ghost btn-sm self-start -ml-3"><i class="fa-regular fa-trash-can"></i>นำออก</button>
             </div>`;

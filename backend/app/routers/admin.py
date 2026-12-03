@@ -25,11 +25,13 @@ async def applicant(db,user_id):
  return u
 @router.post("/barber-applications/{user_id}/approve",response_model=BarberApplicationOut)
 async def approve(user_id:uuid.UUID,p:BarberReview,admin:User=Depends(require_role("admin")),db:AsyncSession=Depends(get_db)):
- u=await applicant(db,user_id);u.role=UserRole.barber;u.barber_verification_status="approved";u.barber_review_note=p.review_note or "อนุมัติโดยผู้ดูแลระบบ";u.barber_reviewed_at=datetime.now(timezone.utc);u.barber_reviewed_by_id=admin.id;await db.commit();await db.refresh(u);return u
+ u=await applicant(db,user_id)
+ if u.role!=UserRole.admin:u.role=UserRole.barber  # approving must never demote an admin
+ u.barber_verification_status="approved";u.barber_review_note=p.review_note or "อนุมัติโดยผู้ดูแลระบบ";u.barber_reviewed_at=datetime.now(timezone.utc);u.barber_reviewed_by_id=admin.id;await db.commit();await db.refresh(u);return u
 @router.post("/barber-applications/{user_id}/reject",response_model=BarberApplicationOut)
 async def reject(user_id:uuid.UUID,p:BarberReview,admin:User=Depends(require_role("admin")),db:AsyncSession=Depends(get_db)):
  u=await applicant(db,user_id)
  if u.barber_verification_status=="approved":raise HTTPException(409,"บัญชีที่อนุมัติแล้วไม่สามารถปฏิเสธจากหน้าคำขอ")
  note=(p.review_note or "").strip()
  if not note:raise HTTPException(422,"กรุณาระบุเหตุผลที่ไม่อนุมัติ")
- u.role=UserRole.member;u.barber_verification_status="rejected";u.barber_review_note=note;u.barber_reviewed_at=datetime.now(timezone.utc);u.barber_reviewed_by_id=admin.id;await db.commit();await db.refresh(u);return u
+ u.role=u.role if u.role==UserRole.admin else UserRole.member;u.barber_verification_status="rejected";u.barber_review_note=note;u.barber_reviewed_at=datetime.now(timezone.utc);u.barber_reviewed_by_id=admin.id;await db.commit();await db.refresh(u);return u

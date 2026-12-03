@@ -44,11 +44,14 @@ async def list_shops(q:str|None=None,specialty:str|None=None,latitude:float|None
         pattern=f"%{q.strip()}%";query=query.where(or_(Shop.name.ilike(pattern),Shop.address.ilike(pattern),Shop.description.ilike(pattern)))
     shops=list((await db.execute(query.limit(200))).scalars());needle=(specialty or "").strip().casefold()
     if needle:shops=[s for s in shops if any(needle in x.casefold() for x in (s.specialties or []))]
-    out=[]
+    out=[];ids=[s.id for s in shops];service_counts={};barber_counts={}
+    if ids:
+        service_counts=dict((await db.execute(select(ShopService.shop_id,func.count()).where(ShopService.shop_id.in_(ids),ShopService.is_active.is_(True)).group_by(ShopService.shop_id))).all())
+        barber_counts=dict((await db.execute(select(ShopMember.shop_id,func.count()).join(User,User.id==ShopMember.user_id).where(ShopMember.shop_id.in_(ids),ShopMember.is_active.is_(True),User.role==UserRole.barber,User.barber_verification_status=="approved").group_by(ShopMember.shop_id))).all())
     for s in shops:
         d=haversine_km(latitude,longitude,s.latitude,s.longitude) if latitude is not None else None
         if radius_km and d is not None and d>radius_km:continue
-        services=(await db.execute(select(func.count()).select_from(ShopService).where(ShopService.shop_id==s.id,ShopService.is_active.is_(True)))).scalar_one();barbers=(await db.execute(select(func.count()).select_from(ShopMember).join(User,User.id==ShopMember.user_id).where(ShopMember.shop_id==s.id,ShopMember.is_active.is_(True),User.role==UserRole.barber,User.barber_verification_status=="approved"))).scalar_one()
+        services=service_counts.get(s.id,0);barbers=barber_counts.get(s.id,0)
         out.append({"id":s.id,"name":s.name,"description":s.description,"address":s.address,"latitude":s.latitude,"longitude":s.longitude,"phone":s.phone,"specialties":s.specialties or [],"timezone":s.timezone,"distance_km":round(d,2) if d is not None else None,"service_count":services,"barber_count":barbers})
     return sorted(out,key=lambda x:(x["distance_km"] is None,x["distance_km"] or 0,x["name"]))[:100]
 @router.post("/shops",response_model=ShopDetail,status_code=201)
@@ -102,8 +105,9 @@ async def available(shop_id:uuid.UUID,target_date:date=Query(alias="date"),servi
     if not hour or hour.is_closed:return []
     zone=ZoneInfo(s.timezone);start=datetime.combine(target_date,time.min,tzinfo=zone).astimezone(timezone.utc);end=start+timedelta(days=1);busy=[(b.starts_at,b.ends_at) for b in (await db.execute(select(Booking).where(Booking.barber_member_id==barber_member_id,Booking.status.in_(ACTIVE),Booking.starts_at<end,Booking.ends_at>start))).scalars()];m,name=member
     return [{"barber_member_id":m.id,"barber_name":name,"starts_at":a,"ends_at":b} for a,b in slots(target_date,hour.open_time,hour.close_time,s.timezone,service.duration_minutes,busy)][:100]
-async def booking_row(db,id):
-    c=aliased(User);bu=aliased(User);return (await db.execute(select(Booking,Shop.name,c.display_name,bu.display_name,ShopService.name,ShopService.price).join(Shop,Shop.id==Booking.shop_id).join(c,c.id==Booking.customer_id).join(ShopMember,ShopMember.id==Booking.barber_member_id).join(bu,bu.id==ShopMember.user_id).join(ShopService,ShopService.id==Booking.service_id).where(Booking.id==id))).one_or_none()
+def booking_select():
+    c=aliased(User);bu=aliased(User);return select(Booking,Shop.name,c.display_name,bu.display_name,ShopService.name,ShopService.price).join(Shop,Shop.id==Booking.shop_id).join(c,c.id==Booking.customer_id).join(ShopMember,ShopMember.id==Booking.barber_member_id).join(bu,bu.id==ShopMember.user_id).join(ShopService,ShopService.id==Booking.service_id)
+async def booking_row(db,id):return (await db.execute(booking_select().where(Booking.id==id))).one_or_none()
 def booking_dict(row):
     b,sn,cn,bn,vn,price=row;return {"id":b.id,"shop_id":b.shop_id,"shop_name":sn,"customer_id":b.customer_id,"customer_name":cn,"barber_member_id":b.barber_member_id,"barber_name":bn,"service_id":b.service_id,"service_name":vn,"price":price,"starts_at":b.starts_at,"ends_at":b.ends_at,"status":b.status.value,"customer_note":b.customer_note,"cancel_reason":b.cancel_reason,"can_customer_cancel":b.status in ACTIVE and can_customer_cancel(b.starts_at),"created_at":b.created_at}
 async def booking_out(db,id):
@@ -131,12 +135,12 @@ async def create_booking(p:BookingCreate,user:User=Depends(get_current_user),db:
     b=Booking(shop_id=shop.id,customer_id=user.id,barber_member_id=barber.id,service_id=service.id,starts_at=start,ends_at=end,status=BookingStatus.pending,customer_note=p.customer_note);db.add(b);await db.commit();await db.refresh(b);return await booking_out(db,b.id)
 @router.get("/bookings/mine",response_model=list[BookingOut])
 async def mine(user:User=Depends(get_current_user),db:AsyncSession=Depends(get_db)):
-    ids=list((await db.execute(select(Booking.id).where(Booking.customer_id==user.id).order_by(Booking.starts_at.desc()).limit(100))).scalars());return [await booking_out(db,x) for x in ids]
+    return [booking_dict(r) for r in (await db.execute(booking_select().where(Booking.customer_id==user.id).order_by(Booking.starts_at.desc()).limit(100))).all()]
 @router.get("/bookings/shop/{shop_id}",response_model=list[BookingOut])
 async def shop_bookings(shop_id:uuid.UUID,user:User=Depends(get_current_user),db:AsyncSession=Depends(get_db)):
-    m=await membership(db,shop_id,user);q=select(Booking.id).where(Booking.shop_id==shop_id)
+    m=await membership(db,shop_id,user);q=booking_select().where(Booking.shop_id==shop_id)
     if m.role==ShopMemberRole.barber:q=q.where(Booking.barber_member_id==m.id)
-    ids=list((await db.execute(q.order_by(Booking.starts_at).limit(200))).scalars());return [await booking_out(db,x) for x in ids]
+    return [booking_dict(r) for r in (await db.execute(q.order_by(Booking.starts_at).limit(200))).all()]
 async def change(id,action,reason,user,db):
     b=await booking_obj(db,id)
     if action=="cancel" and b.customer_id==user.id:
@@ -165,14 +169,14 @@ async def cancel(id:uuid.UUID,p:Action,user:User=Depends(get_current_user),db:As
 async def complete(id:uuid.UUID,user:User=Depends(get_current_user),db:AsyncSession=Depends(get_db)):return await change(id,"complete",None,user,db)
 class Manager:
     def __init__(self):self.rooms=defaultdict(set);self.lock=asyncio.Lock()
-    async def connect(self,room,ws):await ws.accept();self.rooms[room].add(ws)
+    async def connect(self,room,ws):self.rooms[room].add(ws)
     async def disconnect(self,room,ws):
         self.rooms[room].discard(ws)
         if not self.rooms[room]:self.rooms.pop(room,None)
     async def send(self,room,data):
         for ws in list(self.rooms.get(room,set())):
             try:await ws.send_json(jsonable_encoder(data))
-            except:await self.disconnect(room,ws)
+            except Exception:await self.disconnect(room,ws)
 manager=Manager()
 async def chat_access(db,shop,customer,user):
     if user.id==customer:await shop_or_404(db,shop,True);return None
@@ -197,9 +201,14 @@ async def post_message(shop:uuid.UUID,customer:uuid.UUID,p:MessageCreate,user:Us
     await chat_access(db,shop,customer,user);m=ShopMessage(shop_id=shop,customer_id=customer,sender_id=user.id,body=p.body);db.add(m);await db.commit();result=(await messages(db,shop,customer))[-1];await manager.send((shop,customer),{"type":"message","message":result});return result
 @router.websocket("/shop-chat/ws/{shop}/{customer}")
 async def socket(ws:WebSocket,shop:uuid.UUID,customer:uuid.UUID):
-    claims=decode_access_token(ws.query_params.get("token")) if ws.query_params.get("token") else None
+    # The token arrives as the first message ({"type":"auth","token":...}), not in the URL, so it never lands in access logs.
+    await ws.accept()
+    try:first=await asyncio.wait_for(ws.receive_json(),timeout=10)
+    except Exception:await ws.close(code=4401);return
+    token=first.get("token") if isinstance(first,dict) and first.get("type")=="auth" else None
+    claims=decode_access_token(token) if isinstance(token,str) and token else None
     try:uid=uuid.UUID(claims["sub"]) if claims else None
-    except:uid=None
+    except (KeyError,ValueError,TypeError):uid=None
     if not uid:await ws.close(code=4401);return
     room=(shop,customer)
     async with AsyncSessionLocal() as db:
@@ -211,6 +220,7 @@ async def socket(ws:WebSocket,shop:uuid.UUID,customer:uuid.UUID):
         try:
             while True:
                 raw=await ws.receive_json()
+                if not isinstance(raw,dict):continue
                 try:body=MessageCreate(body=raw.get("body","")).body
                 except ValidationError:await ws.send_json({"type":"error","message":"ข้อความไม่ถูกต้อง"});continue
                 m=ShopMessage(shop_id=shop,customer_id=customer,sender_id=user.id,body=body);db.add(m);await db.commit();result=(await messages(db,shop,customer))[-1];await manager.send(room,{"type":"message","message":result})

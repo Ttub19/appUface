@@ -8,7 +8,7 @@ says so before the first use. See app/services/hair_ai.py.
 """
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.concurrency import run_in_threadpool
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -41,10 +41,6 @@ async def realistic_hair(payload: HairAIRequest, user: User = Depends(get_curren
     cfg = hair_ai.load_config()
     if not cfg.enabled:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "ระบบสร้างภาพสมจริงยังไม่เปิดใช้งาน")
-    used = await _used_today(db, user)
-    if used >= cfg.daily_limit:
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
-                            f"วันนี้ใช้ครบ {cfg.daily_limit} รูปแล้ว พรุ่งนี้ใช้ได้ใหม่ (รีเซ็ตเที่ยงคืน)")
 
     color_words = hair_ai.describe_color(payload.color_id, payload.color_rgb)
     try:
@@ -65,13 +61,26 @@ async def realistic_hair(payload: HairAIRequest, user: User = Depends(get_curren
     except ValueError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
 
+    # Reserve today's slot before calling the provider. The per-user advisory lock makes "count + insert"
+    # atomic, so parallel requests cannot all pass the check; a failed generation gives the slot back.
+    await db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"hair-ai:{user.id}"})
+    used = await _used_today(db, user)
+    if used >= cfg.daily_limit:
+        await db.rollback()
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
+                            f"วันนี้ใช้ครบ {cfg.daily_limit} รูปแล้ว พรุ่งนี้ใช้ได้ใหม่ (รีเซ็ตเที่ยงคืน)")
+    slot = HairGeneration(user_id=user.id, provider=cfg.provider, style_id=payload.style_id)
+    db.add(slot)
+    await db.commit()                      # releases the lock; the reserved row now counts
+
     try:
         raw, mime = await run_in_threadpool(hair_ai.call_provider, cfg, style_name=payload.style_name,
                                             color_words=color_words, **kwargs)
-    except hair_ai.HairAIError as exc:
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from exc
-
-    db.add(HairGeneration(user_id=user.id, provider=cfg.provider, style_id=payload.style_id))
-    await db.commit()
+    except Exception as exc:
+        await db.execute(delete(HairGeneration).where(HairGeneration.id == slot.id))
+        await db.commit()
+        if isinstance(exc, hair_ai.HairAIError):
+            raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from exc
+        raise
     return HairAIResponse(image_data_url=hair_ai.to_data_url(raw, mime), provider=cfg.provider, mode=cfg.mode,
                           remaining_today=max(0, cfg.daily_limit - used - 1))

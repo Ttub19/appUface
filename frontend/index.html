@@ -14,9 +14,9 @@
             window.location.port === "5173") {
             window.__API_BASE_URL__ = "http://localhost:8000";
         }
-        // GitHub Pages: เรียก backend บน Render
+        // GitHub Pages: เรียก backend บน server แล็บ (nginx ส่งต่อ /api ไปที่ FastAPI)
         if (!window.__API_BASE_URL__ && window.location.hostname.endsWith("github.io")) {
-            window.__API_BASE_URL__ = "https://appuface.onrender.com";
+            window.__API_BASE_URL__ = "https://u-shep.dssistuent.dev/api";
         }
     </script>
     <script src="https://cdn.tailwindcss.com"></script>
