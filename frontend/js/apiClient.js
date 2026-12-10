@@ -204,6 +204,14 @@ export const apiClient = {
         return request("PUT", "/profile", { body: payload });
     },
 
+    // ---- PDPA consent (append-only log on the server) ----
+    getConsent() {
+        return request("GET", "/consent");
+    },
+    recordConsent(photos, version) {
+        return request("POST", "/consent", { body: { photos, version } });
+    },
+
     // ---- Barber shop booking ----
     listShops(p={}) { const q=new URLSearchParams(); for(const [k,v] of Object.entries({q:p.q,specialty:p.specialty,latitude:p.latitude,longitude:p.longitude,radius_km:p.radiusKm})) if(v!==undefined&&v!==null&&v!=="")q.set(k,v); return request("GET",`/shops?${q}`,{auth:false}); },
     getShop(id){return request("GET",`/shops/${id}`);}, myShops(){return request("GET","/shops/mine");}, createShop(p){return request("POST","/shops",{body:p});},

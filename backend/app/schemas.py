@@ -234,6 +234,21 @@ class ProfileUpdate(BaseModel):
 
 
 # ---------------------------------------------------------------------------
+# PDPA consent
+# ---------------------------------------------------------------------------
+class ConsentIn(BaseModel):
+    photos: bool
+    version: int = Field(ge=1, le=1000)
+
+
+class ConsentOut(BaseModel):
+    photos: Optional[bool]           # None = the user has never answered
+    version: Optional[int]
+    at: Optional[datetime]
+    current_version: int
+
+
+# ---------------------------------------------------------------------------
 # Admin stats
 # ---------------------------------------------------------------------------
 class ShapeDistributionItem(BaseModel):

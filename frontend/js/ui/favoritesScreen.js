@@ -1,4 +1,5 @@
 import { appState } from "../state.js";
+import { forgetFavoritePhoto, pruneFavoritePhotos } from "../favoritePhotoKeys.js";
 import { showToast } from "./toast.js";
 import { apiClient } from "../apiClient.js";
 import { escapeHtml, safeImageSrc } from "../bookingUtils.js";
@@ -12,6 +13,7 @@ export async function refreshFavoritesCache() {
     }
     try {
         appState.favorites = await apiClient.listFavorites();
+        pruneFavoritePhotos(appState.favorites.map((f) => f.id));
     } catch (err) {
         console.error("Failed to load favorites:", err);
         appState.favorites = [];
@@ -37,7 +39,7 @@ export async function renderFavorites() {
         const card = document.createElement("div");
         card.className = "card media-card";
         card.innerHTML = `
-            <img src="${safeImageSrc(f.image_data_url)}" alt="">
+            ${safeImageSrc(f.image_data_url) ? `<img src="${safeImageSrc(f.image_data_url)}" alt="">` : '<div class="media-empty"><i class="fa-regular fa-image"></i><span>ไม่ได้เก็บรูป</span></div>'}
             <div class="p-4 flex flex-col gap-3">
                 <div class="flex justify-between items-start gap-3">
                     <div class="min-w-0">
@@ -57,6 +59,7 @@ export async function removeFavorite(idx) {
     if (!favorite) return;
     try {
         await apiClient.deleteFavorite(favorite.id);
+        forgetFavoritePhoto(favorite.id);
         appState.favorites.splice(idx, 1);
         updateFavBadge();
         await renderFavorites();

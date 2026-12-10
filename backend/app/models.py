@@ -167,3 +167,17 @@ class HairGeneration(Base):
     provider: Mapped[str] = mapped_column(String(16), nullable=False)
     style_id: Mapped[str] = mapped_column(String(40), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+
+
+class ConsentRecord(Base):
+    """PDPA evidence: one row per consent decision (never updated), so we can show who agreed to what and when.
+    The current choice for a purpose is the newest row."""
+    __tablename__ = "consent_records"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    purpose: Mapped[str] = mapped_column(String(40), nullable=False)          # e.g. "face_photo_storage"
+    granted: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)              # wording version the user saw
+    source: Mapped[str | None] = mapped_column(String(255))                   # browser user agent (trimmed)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)

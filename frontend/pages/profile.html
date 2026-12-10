@@ -31,6 +31,17 @@
             </div>
         </section>
 
+        <section class="card-pad grid md:grid-cols-3 gap-6 border-b border-[color:var(--border)]">
+            <div>
+                <h4 class="card-title">ความเป็นส่วนตัว (PDPA)</h4>
+                <p class="card-sub">เลือกได้ว่าจะให้เก็บรูปใบหน้าไว้กับบัญชีหรือไม่</p>
+            </div>
+            <div class="md:col-span-2 toggle-row" onclick="openConsentSettings()">
+                <span><strong>การเก็บรูปใบหน้า</strong><small id="privacy-photo-status">ยังไม่ได้เลือก</small></span>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="event.stopPropagation(); openConsentSettings()">จัดการความยินยอม</button>
+            </div>
+        </section>
+
         <section class="card-pad grid md:grid-cols-3 gap-6">
             <div>
                 <h4 class="card-title">สีหลักของแอป</h4>

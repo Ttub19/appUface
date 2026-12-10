@@ -7,6 +7,8 @@ import { updateFavBadge } from "./favoritesScreen.js";
 import { faceData } from "../data.js";
 import { renderResultHairRecs } from "./hairScreen.js";
 import { buildShareCard, shareCard } from "../shareUtils.js";
+import { canStorePhotos } from "./consent.js";
+import { photoKey, favoritePhotoKey, rememberFavoritePhoto, forgetFavoritePhoto } from "../favoritePhotoKeys.js";
 
 /** Brings the photo frame into view when it's off-screen (e.g. on phones, below the buttons). */
 function revealPreviewFrame() {
@@ -335,9 +337,10 @@ export async function shareResult() {
 }
 
 function findMatchingFavorite() {
-    return appState.favorites.find(
-        (f) => f.face_shape === appState.resultObj.id && f.image_data_url === appState.selectedImg
-    );
+    const img = appState.selectedImg;
+    return appState.favorites.find((f) => f.face_shape === appState.resultObj.id && (
+        f.image_data_url ? f.image_data_url === img : favoritePhotoKey(f.id) === photoKey(img)   // saved without photo: compare fingerprints
+    ));
 }
 
 function updateFavoriteButtonState() {
@@ -361,6 +364,7 @@ export async function toggleFavorite() {
     try {
         if (existing) {
             await apiClient.deleteFavorite(existing.id);
+            forgetFavoritePhoto(existing.id);
             appState.favorites = appState.favorites.filter((f) => f.id !== existing.id);
             showToast("นำออกจากรายการโปรดแล้ว", "info");
         } else {
@@ -368,8 +372,9 @@ export async function toggleFavorite() {
                 face_shape: appState.resultObj.id,
                 face_shape_name: appState.resultObj.name,
                 confidence: document.getElementById("res-confidence").innerText,
-                image_data_url: appState.selectedImg,
+                image_data_url: canStorePhotos() ? appState.selectedImg : null,   // PDPA: photo only with consent
             });
+            if (!created.image_data_url) rememberFavoritePhoto(created.id, appState.selectedImg);
             appState.favorites.unshift(created);
             showToast("บันทึกเป็นรายการโปรดแล้ว", "success");
         }

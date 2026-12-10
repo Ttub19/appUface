@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.deps import get_current_user
 from app.models import ScanHistory, User
+from app.services.consent import image_if_consented
 from app.schemas import ModelVariant, PredictRequest, PredictResponse, ScanCreate, ScanOut
 from app.services.face_shape_predictor import (FaceShapePredictor, ModelUnavailableError, available_variants,
                                                get_predictor)
@@ -66,7 +67,9 @@ async def create_scan(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> ScanHistory:
-    scan = ScanHistory(user_id=current_user.id, **payload.model_dump())
+    data = payload.model_dump()
+    data["image_data_url"] = await image_if_consented(db, current_user.id, data.get("image_data_url"))   # PDPA
+    scan = ScanHistory(user_id=current_user.id, **data)
     db.add(scan)
     await db.commit()
     await db.refresh(scan)

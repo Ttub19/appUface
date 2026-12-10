@@ -1,0 +1,56 @@
+<!-- ============ PDPA CONSENT: banner (first visit) + settings dialog ============ -->
+<section id="consent-banner" class="hidden consent-banner" role="region" aria-label="ความยินยอมเรื่องข้อมูลส่วนบุคคล">
+    <div class="consent-banner-text">
+        <strong><i class="fa-solid fa-shield-halved"></i> ความเป็นส่วนตัวของคุณ</strong>
+        <p>uShape เก็บข้อมูลในเบราว์เซอร์เท่าที่จำเป็นต่อการเข้าสู่ระบบและการตั้งค่า
+            ส่วนรูปใบหน้าเป็นข้อมูลส่วนบุคคล เราจะเก็บรูปไว้กับบัญชีของคุณ (ประวัติ/รายการโปรด) ก็ต่อเมื่อคุณยินยอมเท่านั้น
+            <button type="button" class="consent-link" onclick="openConsentSettings()">อ่านรายละเอียด</button></p>
+    </div>
+    <div class="consent-banner-actions">
+        <button type="button" class="btn btn-secondary btn-sm" onclick="acceptNecessaryConsent()">เฉพาะที่จำเป็น</button>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="openConsentSettings()">ตั้งค่า</button>
+        <button type="button" class="btn btn-primary btn-sm" onclick="acceptAllConsent()">ยอมรับทั้งหมด</button>
+    </div>
+</section>
+
+<div id="consent-modal" class="hidden consent-backdrop" onclick="if (event.target === this) closeConsentSettings()">
+    <div class="consent-dialog card" role="dialog" aria-modal="true" aria-labelledby="consent-title">
+        <header class="consent-head">
+            <h2 id="consent-title">ตั้งค่าความเป็นส่วนตัว (PDPA)</h2>
+            <button type="button" class="icon-btn icon-btn-plain" onclick="closeConsentSettings()" aria-label="ปิด"><i class="fa-solid fa-xmark"></i></button>
+        </header>
+
+        <div class="consent-body">
+            <p>uShape ปฏิบัติตามพระราชบัญญัติคุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562 (PDPA) เลือกได้ว่าจะให้เก็บข้อมูลอะไรบ้าง และเปลี่ยนใจได้ทุกเมื่อที่เมนู “โปรไฟล์และธีมสี”</p>
+
+            <div class="consent-item">
+                <div>
+                    <strong>ข้อมูลที่จำเป็น</strong>
+                    <small>ข้อมูลเข้าสู่ระบบ (token), สีธีม และคำตอบในหน้านี้ เก็บใน localStorage ของเบราว์เซอร์ ถ้าไม่มีแอปจะใช้งานไม่ได้</small>
+                </div>
+                <span class="chip">เปิดตลอด</span>
+            </div>
+
+            <label class="consent-item" for="consent-photos">
+                <div>
+                    <strong>เก็บรูปใบหน้าไว้กับบัญชี</strong>
+                    <small>เมื่อกด “บันทึกประวัติ” หรือ “รายการโปรด” รูปที่ใช้วิเคราะห์จะถูกเก็บในฐานข้อมูลของ uShape เพื่อแสดงย้อนหลังให้คุณดูเท่านั้น
+                        ไม่ใช้ระบุตัวตน ไม่ขาย และไม่ส่งต่อให้ผู้อื่น ถ้าไม่ยินยอม ระบบจะบันทึกเฉพาะผลรูปหน้า (ไม่มีรูป)</small>
+                </div>
+                <input id="consent-photos" type="checkbox" class="consent-check">
+            </label>
+
+            <ul class="consent-notes">
+                <li>การวิเคราะห์รูปหน้า: รูปถูกส่งไปประมวลผลที่เซิร์ฟเวอร์แล้วทิ้งทันที ไม่ถูกเก็บ</li>
+                <li>ลองแว่น ลองทรงผม และ Golden Ratio: ประมวลผลในเครื่องของคุณ รูปไม่ถูกส่งออกไป</li>
+                <li>ถอนความยินยอมได้ทุกเมื่อ รูปที่บันทึกไว้แล้วลบได้ที่หน้า “ประวัติการสแกน” และ “รายการโปรด”</li>
+                <li>ต้องการขอดู แก้ไข หรือลบข้อมูลทั้งหมด ติดต่อผ่านเมนู “ติดต่อแอดมิน”</li>
+            </ul>
+        </div>
+
+        <footer class="consent-foot">
+            <button type="button" class="btn btn-secondary" onclick="acceptNecessaryConsent()">เฉพาะที่จำเป็น</button>
+            <button type="button" class="btn btn-primary" onclick="saveConsentSettings()">บันทึกตัวเลือก</button>
+        </footer>
+    </div>
+</div>

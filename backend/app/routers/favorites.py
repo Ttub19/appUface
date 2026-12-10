@@ -14,6 +14,7 @@ from app.database import get_db
 from app.deps import get_current_user
 from app.models import Favorite, User
 from app.schemas import FavoriteCreate, FavoriteOut
+from app.services.consent import image_if_consented
 
 router = APIRouter(prefix="/favorites", tags=["favorites"])
 
@@ -24,7 +25,9 @@ async def create_favorite(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> Favorite:
-    favorite = Favorite(user_id=current_user.id, **payload.model_dump())
+    data = payload.model_dump()
+    data["image_data_url"] = await image_if_consented(db, current_user.id, data.get("image_data_url"))   # PDPA
+    favorite = Favorite(user_id=current_user.id, **data)
     db.add(favorite)
     await db.commit()
     await db.refresh(favorite)

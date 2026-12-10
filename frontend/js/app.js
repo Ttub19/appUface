@@ -20,6 +20,7 @@ import { selectGlassesStyle, startGlassesSession, captureGlassesPhoto, stopGlass
 import { selectHairStyle, captureHairPhoto, stopHairSession, setHairErase, setHairShapeFilter, setHairSize, setHairColor, tryHairStyle, setHairOffset, useScanPhotoForHair, openHairPhotoPicker, handleHairPhotoUpload, startHairCamera, snapHairPhoto, resetHairPhoto, generateRealisticHair, toggleRealisticView } from "./ui/hairScreen.js";
 import { saveToDB, removeHistoryRow, filterHistory, exportCSV } from "./ui/historyScreen.js";
 import { saveProfile, setAccent } from "./ui/profileScreen.js";
+import { initConsent, acceptAllConsent, acceptNecessaryConsent, openConsentSettings, closeConsentSettings, saveConsentSettings } from "./ui/consent.js";
 import { approveBarberApplication, rejectBarberApplication } from "./ui/adminScreen.js";
 import { submitFeedback, updateFeedbackCount, loadAdminFeedback, setFeedbackStatus } from "./ui/feedbackScreen.js";
 import { showBookingTab,useBookingLocation,searchBarberShops,openShopBooking,loadBookingSlots,selectBookingSlot,submitBarberBooking,cancelMyBooking,fillNewShopLocation,readShopMapLink,showShopLocStatus,submitNewShop,selectManagedShop,addShopBarber,addShopService,saveShopHours,manageBookingAction,openCustomerShopChat,openShopChat,sendShopChat,closeShopChat } from "./ui/bookingScreen.js";
@@ -46,6 +47,8 @@ Object.assign(window, {
     saveToDB, removeHistoryRow, filterHistory, exportCSV,
     // profile
     saveProfile, setAccent, approveBarberApplication, rejectBarberApplication,
+    // PDPA consent
+    acceptAllConsent, acceptNecessaryConsent, openConsentSettings, closeConsentSettings, saveConsentSettings,
     // feedback / contact admin
     submitFeedback, updateFeedbackCount, loadAdminFeedback, setFeedbackStatus,
     // booking
@@ -56,4 +59,5 @@ Object.assign(window, {
 // restore that session and skip straight past the login screen. Otherwise
 // applyRolePermissions() just sets up the guest-level UI on the login screen. ----
 restoreSessionOnLoad();
+initConsent();             // PDPA banner on first visit
 loadScanModels();          // which model versions the server offers (scan screen picker)
