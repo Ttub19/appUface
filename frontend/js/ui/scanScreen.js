@@ -114,6 +114,21 @@ export function stopCamera() {
     if (!appState.selectedImg) document.getElementById("preview-placeholder").classList.remove("hidden");
 }
 
+/** Sign-out / account switch: forget the photo and the last result, so the next person starts clean. */
+export function clearScanState() {
+    appState.selectedImg = null;
+    appState.resultObj = null;
+    appState.lastConfidence = null;
+    appState.genderPref = null;
+    appState.chosenHairStyle = null;
+    const preview = document.getElementById("main-preview");
+    if (preview) preview.removeAttribute("src");
+    const resPhoto = document.getElementById("res-photo");
+    if (resPhoto) resPhoto.removeAttribute("src");
+    document.getElementById("preview-container")?.classList.add("hidden");
+    document.getElementById("preview-placeholder")?.classList.remove("hidden");
+}
+
 // ---------- Model version picker ----------
 // The server can hold more than one trained model (v6 ConvNeXt trained on a person-disjoint split =
 // "Vision", the default; v3 ResNet50 = "Core"). GET /scans/models says which ones exist and for which genders;

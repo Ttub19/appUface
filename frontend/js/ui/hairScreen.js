@@ -530,6 +530,17 @@ export function resetHairPhoto() {
     settingsChanged();
 }
 
+/** Sign-out / account switch: drop the photo and any generated images of the previous user. */
+export function forgetHairPhoto() {
+    stopHairCamera();
+    hairSession?.clear();
+    aiCache.clear();
+    aiConfig = null;
+    autoFilteredFor = null;
+    setStageState("empty");
+    settingsChanged();
+}
+
 /** Called when leaving the screen: the camera must not stay on; the photo is kept for coming back. */
 export function stopHairSession() {
     stopHairCamera();
