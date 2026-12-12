@@ -25,9 +25,30 @@
 
                 <video id="glasses-video" class="hidden is-mirrored" autoplay playsinline muted></video>
                 <svg id="glasses-overlay" class="hidden is-mirrored" viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                    <defs>
+                        <!-- In the frame's local units (before the tracking scale), so it scales with the face:
+                             light match -> slight softness like the webcam image -> soft contact shadow under the rim. -->
+                        <filter id="glasses-look" x="-15%" y="-25%" width="130%" height="170%" color-interpolation-filters="sRGB">
+                            <feComponentTransfer in="SourceGraphic" result="lit">
+                                <feFuncR id="glasses-light-r" type="linear" slope="1"></feFuncR>
+                                <feFuncG id="glasses-light-g" type="linear" slope="1"></feFuncG>
+                                <feFuncB id="glasses-light-b" type="linear" slope="1"></feFuncB>
+                            </feComponentTransfer>
+                            <feGaussianBlur in="lit" stdDeviation="0.7" result="soft"></feGaussianBlur>
+                            <feGaussianBlur in="SourceAlpha" stdDeviation="5" result="shadowBlur"></feGaussianBlur>
+                            <feOffset in="shadowBlur" dx="0" dy="9" result="shadowMoved"></feOffset>
+                            <feComponentTransfer in="shadowMoved" result="shadow">
+                                <feFuncA type="linear" slope="0.32"></feFuncA>
+                            </feComponentTransfer>
+                            <feMerge>
+                                <feMergeNode in="shadow"></feMergeNode>
+                                <feMergeNode in="soft"></feMergeNode>
+                            </feMerge>
+                        </filter>
+                    </defs>
                     <polygon id="glasses-temple" points="" opacity="0" stroke="rgba(0,0,0,.25)" stroke-width="1" stroke-linejoin="round"></polygon>
                     <g id="glasses-shape-group" class="ar-tracked-group" style="opacity:0">
-                        <g id="glasses-shape-inner"></g>
+                        <g id="glasses-shape-inner" filter="url(#glasses-look)"></g>
                     </g>
                 </svg>
                 <div id="glasses-face-hint" class="hidden stage-hint">

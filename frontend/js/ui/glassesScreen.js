@@ -4,6 +4,8 @@ import { ArRenderer, ArTransformSmoother, GLASSES_SHAPES, GLASSES_STYLE_CONFIG, 
 import {
     GLASSES_CATEGORIES, DEFAULT_GLASSES_STYLE, glassesInCategory, isInCategory, getGlassesItem, resolveGlassesStyle,
 } from "../glassesCatalog.js";
+import { LM } from "../landmarks.js";
+import { glassesPose, lensComponents, dilateMask, meanLuma, lightFactor } from "../glassesLook.js";
 
 // v2: auto-fit was recalibrated, so a size saved against the old fit is discarded
 const SIZE_STORAGE_KEY = "glassesSizePercent.v2";
@@ -19,6 +21,10 @@ let capturing = false;
 let glassesSizePercent = loadGlassesSize();
 const glassesSmoother = new ArTransformSmoother();
 const imageCache = new Map();
+const lensCache = new Map();   // style -> canvas with the lens tint + glare (null for rimless frames)
+let lightLevel = 1;            // frame brightness matched to the face, smoothed
+let lastLightSampleAt = 0;
+let lightCanvas = null;
 
 function clampSize(value) {
     const n = Math.round(Number(value));
@@ -134,6 +140,93 @@ export function selectGlassesStyle(style) {
     });
     document.getElementById("glasses-shape-inner").innerHTML = GLASSES_SHAPES[currentGlassesStyle] || GLASSES_SHAPES[DEFAULT_GLASSES_STYLE];
     loadImage(`assets/glasses/${currentGlassesStyle}.png?v=3`).catch(() => {}); // warm the cache for capture
+    addLensLayer(currentGlassesStyle);
+}
+
+/* ---------- Lens tint + glare ---------- */
+
+/** Canvas the size of the frame photo holding a faint tint and a diagonal glare inside each lens. */
+async function buildLensLayer(style) {
+    if (lensCache.has(style)) return lensCache.get(style);
+    let layer = null;
+    try {
+        const img = await loadImage(`assets/glasses/${style}.png?v=3`);
+        const w = img.naturalWidth, h = img.naturalHeight;
+        const src = document.createElement("canvas");
+        src.width = w; src.height = h;
+        const sctx = src.getContext("2d", { willReadFrequently: true });
+        sctx.drawImage(img, 0, 0);
+        const rgba = sctx.getImageData(0, 0, w, h).data;
+        const alpha = new Uint8Array(w * h);
+        for (let i = 0; i < alpha.length; i++) alpha[i] = rgba[i * 4 + 3];
+        const { mask, components } = lensComponents(alpha, w, h);
+        if (components.length) {
+            const grown = dilateMask(mask, w, h, 2);
+            const maskData = sctx.createImageData(w, h);
+            for (let i = 0; i < grown.length; i++) if (grown[i]) maskData.data[i * 4 + 3] = 255;
+            const maskCanvas = document.createElement("canvas");
+            maskCanvas.width = w; maskCanvas.height = h;
+            maskCanvas.getContext("2d").putImageData(maskData, 0, 0);
+
+            layer = document.createElement("canvas");
+            layer.width = w; layer.height = h;
+            const ctx = layer.getContext("2d");
+            ctx.fillStyle = "rgba(205, 220, 235, 0.10)";      // faint cool tint of coated glass
+            ctx.fillRect(0, 0, w, h);
+            for (const c of components) {                    // one glare streak per lens, top-left to bottom-right
+                const bw = c.x1 - c.x0 + 1, bh = c.y1 - c.y0 + 1;
+                const g = ctx.createLinearGradient(c.x0, c.y0, c.x0 + bw * .9, c.y0 + bh);
+                g.addColorStop(0, "rgba(255,255,255,0)");
+                g.addColorStop(.18, "rgba(255,255,255,0.20)");
+                g.addColorStop(.30, "rgba(255,255,255,0)");
+                g.addColorStop(.38, "rgba(255,255,255,0.08)");
+                g.addColorStop(.44, "rgba(255,255,255,0)");
+                ctx.fillStyle = g;
+                ctx.fillRect(c.x0, c.y0, bw, bh);
+            }
+            ctx.globalCompositeOperation = "destination-in";
+            ctx.drawImage(maskCanvas, 0, 0);
+        }
+    } catch (error) {
+        console.warn("Lens layer skipped:", error);
+    }
+    lensCache.set(style, layer);
+    return layer;
+}
+
+async function addLensLayer(style) {
+    const layer = await buildLensLayer(style);
+    if (!layer || style !== currentGlassesStyle) return;
+    const inner = document.getElementById("glasses-shape-inner");
+    const frame = inner?.querySelector("image:not(.glasses-lens)");
+    if (!frame || inner.querySelector(".glasses-lens")) return;
+    const lens = frame.cloneNode(false);
+    lens.setAttribute("class", "glasses-lens");
+    lens.setAttribute("href", layer.toDataURL("image/png"));
+    inner.insertBefore(lens, frame);
+}
+
+/* ---------- Light matching ---------- */
+
+/** Every ~0.4 s: average brightness of the eye/cheek area of the video -> frame brightness. */
+function sampleFaceLight(landmarks, w, h) {
+    const now = performance.now();
+    if (now - lastLightSampleAt < 400) return;
+    lastLightSampleAt = now;
+    const video = document.getElementById("glasses-video");
+    const pts = [LM.CHEEK_L, LM.CHEEK_R, LM.FOREHEAD_CENTER, LM.NOSE_TIP].map((i) => landmarks[i]).filter(Boolean);
+    if (!video || video.readyState < 2 || pts.length < 4) return;
+    const xs = pts.map((p) => p.x * w), ys = pts.map((p) => p.y * h);
+    const x0 = Math.max(0, Math.min(...xs)), x1 = Math.min(w, Math.max(...xs));
+    const y0 = Math.max(0, Math.min(...ys)), y1 = Math.min(h, Math.max(...ys));
+    if (x1 - x0 < 8 || y1 - y0 < 8) return;
+    lightCanvas ||= Object.assign(document.createElement("canvas"), { width: 12, height: 12 });
+    const ctx = lightCanvas.getContext("2d", { willReadFrequently: true });
+    const sx = (video.videoWidth || w) / w, sy = (video.videoHeight || h) / h;
+    ctx.drawImage(video, x0 * sx, y0 * sy, (x1 - x0) * sx, (y1 - y0) * sy, 0, 0, 12, 12);
+    const target = lightFactor(meanLuma(ctx.getImageData(0, 0, 12, 12).data));
+    lightLevel += (target - lightLevel) * .35;
+    for (const c of ["r", "g", "b"]) document.getElementById(`glasses-light-${c}`)?.setAttribute("slope", lightLevel.toFixed(3));
 }
 
 /* ---------- Camera session ---------- */
@@ -214,10 +307,12 @@ function onGlassesFrame(landmarks, w, h) {
         raw.yaw = estimateYaw(landmarks, w, h);
         const t = glassesSmoother.update(raw);   // yaw is smoothed too, so the arm doesn't flicker
         const scale = ArRenderer.fitGlassesScale(t, fit, glassesSizePercent / 100);
-        ArRenderer.applyTransform(group, t.cx, t.cy, t.angle, scale);
-        const arm = templeArm(t, scale, GLASSES_TEMPLES[currentGlassesStyle]);
+        const pose = glassesPose(t, scale);   // keep the height on head turns, sit in front of the eyes
+        ArRenderer.applyTransform(group, pose.cx, pose.cy, pose.angle, pose.scaleX, pose.scaleY);
+        const arm = templeArm({ ...t, cx: pose.cx, cy: pose.cy }, scale, GLASSES_TEMPLES[currentGlassesStyle]);
         drawTemple(arm);
-        lastPose = { cx: t.cx, cy: t.cy, angle: t.angle, scale, arm };
+        sampleFaceLight(landmarks, w, h);
+        lastPose = { cx: pose.cx, cy: pose.cy, angle: pose.angle, scale, scaleX: pose.scaleX, scaleY: pose.scaleY, arm };
         lastTrackedAt = performance.now();
         hint.classList.add("hidden");
         group.style.opacity = "1";
@@ -260,17 +355,26 @@ function drawTempleOnto(ctx, arm) {
  * as an image is not allowed to load external files like assets/glasses/*.png.)
  */
 async function drawGlassesOnto(ctx) {
-    const el = document.querySelector("#glasses-shape-inner image");
+    const el = document.querySelector("#glasses-shape-inner image:not(.glasses-lens)");
     if (!el || !lastPose) return false;
     const src = el.getAttribute("href") || el.getAttribute("xlink:href");
     const img = await loadImage(src);
     const num = (name) => Number(el.getAttribute(name)) || 0;
+    const lens = lensCache.get(currentGlassesStyle) || null;
+    const x = num("x"), y = num("y"), w = num("width"), h = num("height");
+    const s = lastPose.scale;
     drawTempleOnto(ctx, lastPose.arm);   // arm first: the frame's end piece covers the joint
     ctx.save();
     ctx.translate(lastPose.cx, lastPose.cy);
     ctx.rotate(lastPose.angle);
-    ctx.scale(lastPose.scale, lastPose.scale);
-    ctx.drawImage(img, num("x"), num("y"), num("width"), num("height"));
+    ctx.scale(lastPose.scaleX ?? s, lastPose.scaleY ?? s);
+    // same look as the live SVG filter: soft contact shadow, then the lit, slightly softened frame
+    ctx.filter = `brightness(0) blur(${(5 * s).toFixed(2)}px) opacity(0.32)`;
+    if (lens) ctx.drawImage(lens, x, y + 9, w, h);
+    ctx.drawImage(img, x, y + 9, w, h);
+    ctx.filter = `brightness(${lightLevel.toFixed(3)}) blur(${(0.7 * s).toFixed(2)}px)`;
+    if (lens) ctx.drawImage(lens, x, y, w, h);
+    ctx.drawImage(img, x, y, w, h);
     ctx.restore();
     return true;
 }
