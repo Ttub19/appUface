@@ -22,6 +22,13 @@
                 <input type="hidden" id="gender-pref" value="">
             </div>
 
+            <div class="home-actions">
+                <button type="button" onclick="document.getElementById('file-input').click()" class="btn btn-secondary btn-lg"><i class="fa-regular fa-image"></i>เลือกรูป</button>
+                <button type="button" onclick="startCamera()" class="btn btn-secondary btn-lg"><i class="fa-solid fa-camera"></i>ถ่ายรูป</button>
+                <button type="button" onclick="runAI()" class="btn btn-primary btn-lg">วิเคราะห์รูปหน้า</button>
+                <input type="file" id="file-input" class="hidden" accept="image/*" onchange="handleFileUpload(event)">
+            </div>
+
             <div class="scan-options">
                 <div class="model-pref hidden" id="model-pref-wrap">
                     <div class="model-pref-head">
@@ -32,12 +39,6 @@
                 </div>
             </div>
 
-            <div class="home-actions">
-                <button type="button" onclick="document.getElementById('file-input').click()" class="btn btn-secondary btn-lg"><i class="fa-regular fa-image"></i>เลือกรูป</button>
-                <button type="button" onclick="startCamera()" class="btn btn-secondary btn-lg"><i class="fa-solid fa-camera"></i>ถ่ายรูป</button>
-                <button type="button" onclick="runAI()" class="btn btn-primary btn-lg">วิเคราะห์รูปหน้า</button>
-                <input type="file" id="file-input" class="hidden" accept="image/*" onchange="handleFileUpload(event)">
-            </div>
         </div>
 
         <figure class="home-figure">

@@ -28,6 +28,11 @@
                 </div>
             </div>
 
+            <!-- right under the result: on phones the end of the page is far away -->
+            <button id="btn-save" onclick="saveToDB()" class="btn btn-primary btn-lg btn-block"><i class="fa-regular fa-bookmark"></i>บันทึกผลนี้</button>
+            <p id="guest-notice" class="hidden notice notice-warning">
+                <i class="fa-solid fa-circle-info mt-1"></i><span>สมัครสมาชิกฟรีเพื่อบันทึกผลวิเคราะห์และกลับมาดูภายหลัง</span>
+            </p>
             <div id="res-why" class="card p-5 hidden">
                 <h4 class="result-why-title">สัดส่วนที่วัดได้จากรูป</h4>
                 <ul id="res-why-list" class="result-why-list"></ul>
@@ -62,7 +67,7 @@
                 <p id="tip-hair" class="hair-recs-tip">-</p>
                 <div id="res-hair-recs" class="hair-recs-grid"></div>
             </section>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div class="card tip-card">
                     <h4><span class="tile-icon"><i class="fa-solid fa-glasses"></i></span>แว่นตาที่เข้ากับคุณ</h4>
                     <p id="tip-glass">-</p>
@@ -76,10 +81,6 @@
                     <p id="tip-beard">-</p>
                 </div>
             </div>
-            <button id="btn-save" onclick="saveToDB()" class="btn btn-primary btn-lg btn-block"><i class="fa-regular fa-bookmark"></i>บันทึกผลนี้</button>
-            <p id="guest-notice" class="hidden notice notice-warning">
-                <i class="fa-solid fa-circle-info mt-1"></i><span>สมัครสมาชิกฟรีเพื่อบันทึกผลวิเคราะห์และกลับมาดูภายหลัง</span>
-            </p>
         </div>
     </div>
 </div>
