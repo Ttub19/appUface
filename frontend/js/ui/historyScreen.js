@@ -15,7 +15,7 @@ export async function saveToDB() {
             face_shape: appState.resultObj.id,
             face_shape_name: appState.resultObj.name,
             confidence: appState.lastConfidence,
-            gender_pref: document.getElementById("gender-pref").value,
+            gender_pref: appState.genderPref || document.getElementById("gender-pref").value || null,
             image_data_url: canStorePhotos() ? appState.selectedImg : null,   // PDPA: photo only with consent
         });
         showToast(canStorePhotos() ? "บันทึกประวัติแล้ว" : "บันทึกผลแล้ว (ไม่เก็บรูปตามการตั้งค่าความเป็นส่วนตัว)", "success");

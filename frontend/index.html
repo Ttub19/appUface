@@ -8,11 +8,15 @@
     <title>uShape · วิเคราะห์รูปหน้า ลองทรงผม จองช่าง</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='7' fill='%233E5C9A'/%3E%3Cpath d='M7.5 7v4.5a4.5 4.5 0 0 0 9 0V7' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E">
     <script>
+        // Signed in on a previous visit: keep the login screen hidden while the session is
+        // restored (restoreSessionOnLoad removes the class), so it doesn't flash on every reload.
+        try { if (localStorage.getItem("faceShapeAi.accessToken")) document.documentElement.classList.add("restoring-session"); } catch {}
         // Static-server development has no Nginx /api reverse proxy.
         if (!window.__API_BASE_URL__ &&
             ["localhost", "127.0.0.1"].includes(window.location.hostname) &&
             window.location.port === "5173") {
-            window.__API_BASE_URL__ = "http://localhost:8000";
+            // another local API port: localStorage.setItem("apiBase", "http://localhost:8001")
+            window.__API_BASE_URL__ = localStorage.getItem("apiBase") || "http://localhost:8000";
         }
         // GitHub Pages: เรียก backend บน server แล็บ (nginx ส่งต่อ /api ไปที่ FastAPI)
         if (!window.__API_BASE_URL__ && window.location.hostname.endsWith("github.io")) {

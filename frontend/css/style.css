@@ -413,6 +413,15 @@ img { -webkit-user-drag: none; }
 .result-model strong { color: var(--ink-2); font-weight: 600; }
 /* scan options: gender + model version picker (scan screen, above the action buttons) */
 .scan-options { display: flex; flex-direction: column; gap: 16px; margin-top: 24px; }
+.gender-pref { margin-top: 24px; }
+.gender-pref-label { display: block; font-size: 14px; color: var(--ink-3); margin-bottom: 8px; }
+.gender-pref-options { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; max-width: 360px; }
+.gender-choice { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface); color: var(--ink-2); font-size: 15px; font-weight: 500; transition: border-color .15s, background .15s, color .15s; }
+.gender-choice i { font-size: 13px; opacity: .7; }
+.gender-choice:hover { border-color: var(--accent-line); }
+.gender-choice[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft, rgba(62,92,154,.08)); color: var(--accent); }
+.gender-pref.needs-choice .gender-choice { border-color: var(--danger, #d64545); animation: gender-nudge .35s; }
+@keyframes gender-nudge { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
 .scan-options .home-pref { margin-top: 0; }
 .scan-options + .home-actions { margin-top: 20px; }
 .model-pref { display: flex; flex-direction: column; gap: 8px; max-width: 560px; }
@@ -779,7 +788,8 @@ img { -webkit-user-drag: none; }
 .booking-row-actions .danger{color:var(--danger)}
 .booking-inline-actions{justify-content:flex-end;margin-top:18px}
 .booking-manage-header{align-items:end}
-.booking-manage-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+.booking-manage-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-top:16px}
+.booking-manage-grid>*{min-width:0}
 .booking-manage-wide{grid-column:1/-1}
 .booking-staff-list,.booking-service-list,.booking-conversations{display:grid;gap:8px;margin-top:14px}
 .booking-staff-list>div,.booking-service-list>div{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border)}
@@ -843,14 +853,17 @@ img { -webkit-user-drag: none; }
     .booking-tabs{width:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr))}
     .booking-tabs button{padding:0 6px;font-size:13px}
     .booking-panel{padding:18px}
-    .booking-search-grid,.booking-form-grid,.booking-manage-grid{grid-template-columns:1fr}
+    .booking-search-grid,.booking-form-grid,.booking-manage-grid{grid-template-columns:minmax(0,1fr)}
     .booking-form-wide,.booking-manage-wide{grid-column:auto}
     .booking-shop-card{grid-template-columns:44px 1fr;padding:16px}
     .booking-shop-icon{width:44px;height:44px}
     .booking-appointment-card{grid-template-columns:1fr auto}
     .booking-appointment-main{grid-column:1/-1}
     .booking-mini-form,.booking-service-form{grid-template-columns:1fr}
-    .booking-hours-edit-row{grid-template-columns:72px 60px 1fr 18px 1fr;gap:4px}
+    /* day + "closed" on one line, open – close times on the next (time inputs need ~90px each) */
+    .booking-hours-edit-row{grid-template-columns:minmax(0,1fr) 18px minmax(0,1fr);gap:6px 4px;padding-bottom:6px;border-bottom:1px solid var(--border)}
+    .booking-hours-edit-row>:nth-child(2){grid-column:3;justify-self:end}
+    .booking-hours-edit-row input[type=time]{min-width:0;width:100%}
     .booking-chat-overlay{padding:0}
     .booking-chat-dialog{width:100%;height:100%;border-radius:0}
     .barber-application-card{grid-template-columns:40px 1fr}
@@ -962,6 +975,8 @@ img { -webkit-user-drag: none; }
     .home-title { order: 2; }
     .home-figure { order: 3; margin-top: 20px; }
     .home-frame { max-height: 44vh; max-height: 44svh; }
+    .gender-pref { order: 4; margin-top: 16px; width: 100%; }
+    .gender-pref-options { max-width: none; }
     .home-actions { order: 4; margin-top: 16px; }
     .scan-options { order: 5; margin-top: 28px; }
     .scan-options + .home-actions { margin-top: 16px; }
@@ -1037,3 +1052,26 @@ label.consent-item { cursor: pointer; }
 .media-empty { aspect-ratio: 1 / 1; background: var(--surface-2); color: var(--ink-4); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 13px; }
 .media-empty i { font-size: 28px; }
 .consent-item .chip { white-space: nowrap; flex-shrink: 0; }
+
+/* session restore on reload: hide the login screen, show a quiet spinner instead */
+html.restoring-session #screen-login{visibility:hidden}
+html.restoring-session body::after{content:"";position:fixed;top:50%;left:50%;width:28px;height:28px;margin:-14px 0 0 -14px;border-radius:50%;border:3px solid var(--border);border-top-color:var(--accent);animation:restore-spin .8s linear infinite;z-index:9999}
+@keyframes restore-spin{to{transform:rotate(360deg)}}
+
+/* photo check under the scan preview */
+.photo-check { margin-top: 10px; padding: 10px 12px; border-radius: 10px; font-size: 13px; line-height: 1.55; background: var(--surface-2, #f3f4f7); color: var(--ink-2); }
+.photo-check.is-ok { background: rgba(46,160,90,.08); color: #24734a; }
+.photo-check.is-warn { background: rgba(214,150,40,.1); color: #8a5a0b; }
+.photo-check.is-bad { background: rgba(214,69,69,.08); color: #a33232; }
+.photo-check ul { margin: 4px 0 0; padding-left: 18px; list-style: disc; }
+.photo-check i { margin-right: 6px; }
+/* result: low confidence + measured proportions */
+.result-low { margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: rgba(214,150,40,.1); color: #8a5a0b; font-size: 13px; line-height: 1.5; text-align: left; }
+.result-low i { margin-right: 6px; }
+.result-why-title { font-size: 15px; font-weight: 600; color: var(--ink); }
+.result-why-list { margin-top: 10px; display: grid; gap: 10px; }
+.result-why-list li { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; font-size: 13px; }
+.result-why-list li span { color: var(--ink-3); }
+.result-why-list li b { font-variant-numeric: tabular-nums; color: var(--ink); font-weight: 600; }
+.result-why-list li em { grid-column: 1 / -1; font-style: normal; color: var(--ink-2); }
+.result-why-note { margin-top: 12px; font-size: 12px; color: var(--ink-3); line-height: 1.5; }

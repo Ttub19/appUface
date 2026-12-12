@@ -12,14 +12,17 @@
                 <li><b>03</b><div><strong>ลองทรงที่แนะนำ แล้วจองช่าง</strong><span>สวมทรงใหม่บนรูปของคุณ ก่อนตัดจริง</span></div></li>
             </ol>
 
+            <!-- no default: a woman scanned as "male" got men's cuts and beard tips -->
+            <div class="gender-pref" role="radiogroup" aria-labelledby="gender-pref-label">
+                <span id="gender-pref-label" class="gender-pref-label">ให้คำแนะนำทรงผมแบบ</span>
+                <div class="gender-pref-options">
+                    <button type="button" class="gender-choice" role="radio" aria-checked="false" data-gender="male" onclick="setGenderPref('male')"><i class="fa-solid fa-mars"></i>ผู้ชาย</button>
+                    <button type="button" class="gender-choice" role="radio" aria-checked="false" data-gender="female" onclick="setGenderPref('female')"><i class="fa-solid fa-venus"></i>ผู้หญิง</button>
+                </div>
+                <input type="hidden" id="gender-pref" value="">
+            </div>
+
             <div class="scan-options">
-                <label class="home-pref" for="gender-pref">
-                    ให้คำแนะนำแบบ
-                    <select id="gender-pref" class="select">
-                        <option value="male">ผู้ชาย</option>
-                        <option value="female">ผู้หญิง</option>
-                    </select>
-                </label>
                 <div class="model-pref hidden" id="model-pref-wrap">
                     <div class="model-pref-head">
                         <span class="model-pref-title" id="model-pref-title">เลือกโมเดลวิเคราะห์</span>
@@ -66,6 +69,7 @@
                     <img id="main-preview" class="w-full h-full object-cover" alt="รูปที่คุณเลือกสำหรับวิเคราะห์">
                 </div>
             </div>
+            <div id="photo-check" class="photo-check hidden" role="status" aria-live="polite"></div>
             <figcaption>
                 <span>รูปที่คุณเลือกจะแสดงตรงนี้</span>
                 <span class="home-credit">ภาพตัวอย่างจากผู้พัฒนา</span>

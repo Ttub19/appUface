@@ -8,6 +8,7 @@ import { faceData } from "../data.js";
 import { renderResultHairRecs } from "./hairScreen.js";
 import { buildShareCard, shareCard } from "../shareUtils.js";
 import { canStorePhotos } from "./consent.js";
+import { checkPhoto, describeProportions } from "../photoQuality.js";
 import { photoKey, favoritePhotoKey, rememberFavoritePhoto, forgetFavoritePhoto } from "../favoritePhotoKeys.js";
 
 /** Brings the photo frame into view when it's off-screen (e.g. on phones, below the buttons). */
@@ -67,6 +68,42 @@ export async function handleFileUpload(e) {
     document.getElementById("preview-container").classList.remove("hidden");
     document.getElementById("main-preview").src = appState.selectedImg;
     revealPreviewFrame();
+    runPhotoCheck(appState.selectedImg);
+}
+
+// ---------- Photo check (in the browser, before anything is sent) ----------
+let photoCheck = null;          // { img, promise, result }
+
+function showPhotoCheck(state, html) {
+    const box = document.getElementById("photo-check");
+    if (!box) return;
+    box.className = `photo-check${state ? ` is-${state}` : ""}`;
+    box.classList.toggle("hidden", !html);
+    box.innerHTML = html || "";
+}
+
+function runPhotoCheck(img) {
+    showPhotoCheck("", '<i class="fa-solid fa-spinner fa-spin"></i>กำลังตรวจรูป…');
+    const promise = checkPhoto(img).then((result) => {
+        if (photoCheck?.img !== img) return result;          // a newer photo was picked meanwhile
+        photoCheck.result = result;
+        if (!result) showPhotoCheck("", "");                  // checker unavailable: say nothing
+        else if (result.ok) showPhotoCheck("ok", '<i class="fa-solid fa-circle-check"></i>รูปนี้พร้อมวิเคราะห์');
+        else {
+            const items = result.issues.map((i) => `<li>${i.text}</li>`).join("");
+            showPhotoCheck(result.blocking ? "bad" : "warn",
+                `<i class="fa-solid fa-triangle-exclamation"></i>${result.blocking ? "ใช้รูปนี้ไม่ได้" : "ผลอาจคลาดเคลื่อน"}<ul>${items}</ul>`);
+        }
+        return result;
+    });
+    photoCheck = { img, promise, result: undefined };
+}
+
+/** Waits briefly for the check of the current photo (it normally finished while the user chose options). */
+async function currentPhotoCheck() {
+    if (!photoCheck || photoCheck.img !== appState.selectedImg) return null;
+    if (photoCheck.result !== undefined) return photoCheck.result;
+    return Promise.race([photoCheck.promise, new Promise((r) => setTimeout(() => r(null), 4000))]);
 }
 
 // ---------- Live camera ----------
@@ -100,7 +137,7 @@ export function capturePhoto() {
     stopCamera();
     document.getElementById("preview-container").classList.remove("hidden");
     document.getElementById("main-preview").src = appState.selectedImg;
-    showToast("ถ่ายภาพเรียบร้อย พร้อมวิเคราะห์โครงหน้า", "success");
+    runPhotoCheck(appState.selectedImg);
 }
 
 export function stopCamera() {
@@ -127,6 +164,34 @@ export function clearScanState() {
     if (resPhoto) resPhoto.removeAttribute("src");
     document.getElementById("preview-container")?.classList.add("hidden");
     document.getElementById("preview-placeholder")?.classList.remove("hidden");
+    photoCheck = null;
+    showPhotoCheck("", "");
+    setGenderPref("", { remember: true });          // the next person on this device chooses again
+}
+
+// ---------- Gender for the recommendations (no default) ----------
+const GENDER_PREF_KEY = "ushape.genderPref";
+
+/** Sets the "ให้คำแนะนำทรงผมแบบ" choice ("male" | "female" | "" = not chosen yet). */
+export function setGenderPref(gender, { remember = true } = {}) {
+    const value = gender === "male" || gender === "female" ? gender : "";
+    const input = document.getElementById("gender-pref");
+    if (!input) return;
+    const changed = input.value !== value;
+    input.value = value;
+    document.querySelectorAll(".gender-choice").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.gender === value)));
+    document.querySelector(".gender-pref")?.classList.remove("needs-choice");
+    if (remember) {
+        try { value ? localStorage.setItem(GENDER_PREF_KEY, value) : localStorage.removeItem(GENDER_PREF_KEY); } catch { /* private mode */ }
+    }
+    if (changed) input.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+/** The last choice on this device (cleared on sign-out). */
+export function restoreGenderPref() {
+    let saved = "";
+    try { saved = localStorage.getItem(GENDER_PREF_KEY) || ""; } catch { /* private mode */ }
+    setGenderPref(saved, { remember: false });
 }
 
 // ---------- Model version picker ----------
@@ -251,10 +316,26 @@ export async function runAI() {
         showToast("กรุณาอัปโหลดรูปภาพ หรือถ่ายภาพจากกล้องก่อน", "error");
         return;
     }
+    const gender = chosenGender();
+    if (!gender) {
+        const box = document.querySelector(".gender-pref");
+        box?.classList.remove("needs-choice");
+        void box?.offsetWidth;                                  // restart the nudge animation
+        box?.classList.add("needs-choice");
+        box?.scrollIntoView({ behavior: "smooth", block: "center" });
+        showToast("เลือกก่อนว่าจะให้แนะนำทรงผมแบบผู้ชายหรือผู้หญิง", "error");
+        return;
+    }
     const spinner = document.getElementById("loading-spinner");
     spinner.classList.remove("hidden");
+    const check = await currentPhotoCheck();
+    if (check?.blocking) {
+        spinner.classList.add("hidden");
+        showToast(check.issues[0].text, "error");
+        revealPreviewFrame();
+        return;
+    }
     try {
-        const gender = document.getElementById("gender-pref").value;
         const model = scanModels.length > 1 ? currentScanModel() : null;
         const prediction = await apiClient.predictFaceShape(appState.selectedImg, gender, model);
         // The backend owns the prediction (shape id + confidence); the rich style
@@ -270,6 +351,7 @@ export async function runAI() {
         document.getElementById("res-confidence").innerText = prediction.confidence.toFixed(1) + "%";
         document.querySelector(".result-photo")?.style.setProperty("--pct", `${Math.max(0, Math.min(100, prediction.confidence))}%`);
         renderRunnerUp(prediction.ranking);
+        renderWhy(check?.proportions, prediction.confidence);
         appState.lastModelVersion = prediction.model_version || "";
         const resModel = document.getElementById("res-model");
         if (resModel) {
@@ -316,6 +398,24 @@ function renderRunnerUp(ranking) {
     if (!second) return;
     document.getElementById("res-second-name").innerText = second.face_shape_name;
     document.getElementById("res-second-confidence").innerText = `${Number(second.confidence).toFixed(1)}%`;
+}
+
+/** Below this the top two shapes are close: say so plainly on the result. */
+export const LOW_CONFIDENCE = 55;
+
+function renderWhy(proportions, confidence) {
+    document.getElementById("res-low")?.classList.toggle("hidden", !(confidence < LOW_CONFIDENCE));
+    const card = document.getElementById("res-why");
+    const list = document.getElementById("res-why-list");
+    if (!card || !list) return;
+    const rows = describeProportions(proportions);
+    card.classList.toggle("hidden", rows.length === 0);
+    list.innerHTML = "";
+    for (const r of rows) {
+        const li = document.createElement("li");
+        li.append(el("span", "", r.label), el("b", "", r.value.toFixed(2)), el("em", "", r.text));
+        list.append(li);
+    }
 }
 
 let sharingResult = false;

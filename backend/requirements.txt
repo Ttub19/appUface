@@ -16,3 +16,5 @@ ai-edge-litert>=1.2
 mediapipe>=0.10.21
 pillow>=10.0
 numpy>=1.26
+# zoneinfo data for shop time zones (Windows and slim images have no system tz database)
+tzdata>=2024.1

@@ -24,7 +24,14 @@
                     <span class="chip chip-accent mt-2">ตรงกัน <span id="res-confidence">92%</span></span>
                     <p id="res-second" class="result-second hidden">ใกล้เคียงรองลงมา <strong id="res-second-name">-</strong> <span id="res-second-confidence"></span></p>
                     <p id="res-model" class="result-model hidden">วิเคราะห์ด้วยโมเดล <strong id="res-model-name">-</strong></p>
+                    <p id="res-low" class="result-low hidden"><i class="fa-solid fa-circle-info"></i>ความมั่นใจต่ำ หน้าคุณอยู่ระหว่างสองแบบ ลองดูคำแนะนำของทั้งสองแบบ หรือสแกนใหม่ด้วยรูปหน้าตรงที่แสงสม่ำเสมอ</p>
                 </div>
+            </div>
+
+            <div id="res-why" class="card p-5 hidden">
+                <h4 class="result-why-title">สัดส่วนที่วัดได้จากรูป</h4>
+                <ul id="res-why-list" class="result-why-list"></ul>
+                <p class="result-why-note">วัดจากจุดบนใบหน้าเพื่อให้เห็นภาพ ผลรูปหน้ามาจากโมเดล AI ที่ดูทั้งใบหน้า</p>
             </div>
 
             <div class="card p-2">
