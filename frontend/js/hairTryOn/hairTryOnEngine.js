@@ -1,7 +1,7 @@
 import { LM } from "../landmarks.js";
 import { HAIR_ASSET_VIEWBOX, HAIR_LANDMARK_WIDTH_RATIO, LANDMARK10_BELOW_HAIRLINE } from "./hairAssets.js";
-import { HairEraser } from "./hairEraser.js";
-import { DEFAULT_HAIR_COLOR, canvasFilterSupported, lightingFactor, prepareHairCanvas, resolveHairRgb } from "./hairLook.js";
+import { HairEraser, TEMPLE_WIDEN } from "./hairEraser.js";
+import { DEFAULT_HAIR_COLOR, canvasFilterSupported, estimateGrain, lightingFactor, makeGrainCanvas, prepareHairCanvas, resolveHairRgb } from "./hairLook.js";
 import {
     HeadScaleFusion, PlacementSmoother, computeHairPlacement, eulerFromTransformMatrix, faceEllipse, measureHairlineLift,
 } from "./headPose.js";
@@ -465,7 +465,7 @@ export class HairPhotoSession {
         if (conf) {
             const skinPoints = [LM.FOREHEAD_CENTER, LM.CHEEK_SKIN_L, LM.CHEEK_SKIN_R]
                 .map((i) => landmarks[i]).filter(Boolean).map((p) => ({ x: p.x * segW, y: p.y * segH }));
-            this.eraser.update({ conf, frame, width: segW, height: segH, ellipse: faceEllipse(landmarks, segW, segH), skinPoint: skinPoints[0], skinPoints });
+            this.eraser.update({ conf, frame, width: segW, height: segH, ellipse: faceEllipse(landmarks, segW, segH), skinPoint: skinPoints[0], skinPoints, templeWiden: TEMPLE_WIDEN });
             const facingCamera = !pose || (Math.abs(pose.yaw) <= .35 && Math.abs(pose.pitch) <= .3);
             const lift = facingCamera ? measureHairlineLift({ conf, width: segW, height: segH, landmarks }) : null;
             if (lift !== null) {
@@ -476,6 +476,8 @@ export class HairPhotoSession {
             landmarks, pose, headWidthPx: new HeadScaleFusion().update(landmarks, w, h, pose),
             ellipse: faceEllipse(landmarks, w, h),
         };
+        this.grain = this._measureGrain(bctx, landmarks, w, h);
+        this._grainLayer = null;
         this.prepared.clear();                       // "เหมือนผมฉัน" depends on this photo's hair colour
         if (this.style && this.rawImage) this.styleImage = this._preparedFor(this.style, this.rawImage);
         this.render();
@@ -527,17 +529,54 @@ export class HairPhotoSession {
         if (this.eraseEnabled) {
             this.eraser.draw(ctx, w, h);
             this._drawScalp(ctx);
+            this._drawGrain(ctx);
         }
         this._drawHair(ctx, true);
         ctx.restore();
     }
 
+    /** Camera noise of this photo, measured on the smoother of the two cheeks (0 = none). */
+    _measureGrain(ctx, landmarks, w, h) {
+        try {
+            const faceWidth = Math.hypot((landmarks[234].x - landmarks[454].x) * w, (landmarks[234].y - landmarks[454].y) * h);
+            const r = Math.max(4, Math.round(faceWidth * .05));
+            let best = Infinity;
+            for (const i of [LM.CHEEK_SKIN_L, LM.CHEEK_SKIN_R]) {
+                const p = landmarks[i];
+                if (!p) continue;
+                const x = Math.round(p.x * w) - r, y = Math.round(p.y * h) - r;
+                if (x < 0 || y < 0 || x + 2 * r > w || y + 2 * r > h) continue;
+                best = Math.min(best, estimateGrain(ctx.getImageData(x, y, 2 * r, 2 * r).data, 2 * r, 2 * r));
+            }
+            return Number.isFinite(best) ? best : 0;
+        } catch { return 0; }
+    }
+
     /**
-     * Where the old hair was erased on top of the head, paint a soft scalp layer in the new
-     * hair's colour. Without it a style shorter than the user's own hair leaves the skull filled
-     * with blurred background, so the head looks like an egg with a seam above the forehead.
-     * The forehead (face ellipse) keeps its skin fill; the sides below the ears keep the
-     * background fill (long hair that fell on the shoulders is gone).
+     * The erase fill is perfectly smooth while the photo around it has sensor noise, so the
+     * filled area reads as a painted patch. Overlay matching grain only where it was filled.
+     */
+    _drawGrain(ctx) {
+        if (!this.eraser.ready || !(this.grain >= .8)) return;
+        const { width: w, height: h } = this.base;
+        if (!this._grainLayer || this._grainLayer.width !== w || this._grainLayer.height !== h) {
+            const layer = makeGrainCanvas(w, h, this.grain, this.photoId * 7919);
+            const lctx = layer.getContext("2d");
+            lctx.globalCompositeOperation = "destination-in";
+            this.eraser.draw(lctx, w, h);
+            this._grainLayer = layer;
+        }
+        ctx.save();
+        ctx.globalCompositeOperation = "overlay";
+        ctx.drawImage(this._grainLayer, 0, 0);
+        ctx.restore();
+    }
+
+    /**
+     * Where the old hair was erased under the new hairstyle, paint its root colour, so thin or
+     * semi-transparent strands show dark roots instead of the wall fill behind them. Only under
+     * the new hair (grown a little): elsewhere the head outline is the new style's, and the
+     * forehead keeps its skin fill.
      */
     _drawScalp(ctx) {
         const e = this.face?.ellipse;
@@ -548,39 +587,31 @@ export class HairPhotoSession {
         const layer = this._scalpLayer ??= document.createElement("canvas");
         if (layer.width !== w || layer.height !== h) { layer.width = w; layer.height = h; }
         const lc = layer.getContext("2d");
-        const feather = Math.max(2, Math.round(e.rx * .12));
         const filters = canvasFilterSupported();
         lc.save();
         lc.clearRect(0, 0, w, h);
-        if (filters) lc.filter = `blur(${feather}px)`;
-        lc.translate(e.cx, e.cy);
-        lc.rotate(e.angle);
-        // skull: from a little above the hairline down to about ear level
-        const grad = lc.createLinearGradient(0, -e.ry * 1.4, 0, e.ry * .35);
-        grad.addColorStop(0, `rgb(${rgb.map((v) => Math.round(v * .8)).join(",")})`);
-        grad.addColorStop(1, `rgb(${rgb.join(",")})`);
-        lc.fillStyle = grad;
-        lc.beginPath();
-        lc.ellipse(0, -e.ry * .5, e.rx * 1.15, e.ry * .85, 0, 0, Math.PI * 2);
-        lc.fill();
-        lc.restore();
+        // under the new hairstyle, grown a little: roots show through thin strands, never the wall
+        if (filters) lc.filter = `blur(${Math.max(2, Math.round(e.rx * .06))}px)`;
+        this._drawHair(lc, false);
+        lc.filter = "none";
+        lc.globalCompositeOperation = "source-in";
+        lc.fillStyle = `rgb(${rgb.join(",")})`;
+        lc.fillRect(0, 0, w, h);
         // only where the old hair was erased
-        lc.save();
         lc.globalCompositeOperation = "destination-in";
-        lc.drawImage(this.eraser.canvas, 0, 0, w, h);
-        // never on the face itself (slightly narrower than the face ellipse: temples grow hair)
+        this.eraser.draw(lc, w, h);
+        // never on the forehead under a fringe (sharp edge: a soft one greys the skin)
         lc.globalCompositeOperation = "destination-out";
-        if (filters) lc.filter = `blur(${feather}px)`;
+        if (filters) lc.filter = `blur(${Math.max(1, Math.round(e.rx * .03))}px)`;
         lc.translate(e.cx, e.cy);
         lc.rotate(e.angle);
         lc.beginPath();
-        lc.ellipse(0, e.ry * .02, e.rx * .9, e.ry * .98, 0, 0, Math.PI * 2);
+        lc.ellipse(0, e.ry * .02, e.rx * .96, e.ry, 0, 0, Math.PI * 2);
         lc.fill();
         lc.restore();
 
         ctx.save();
         if (this.colorId !== "mine" && filters) ctx.filter = `brightness(${lightingFactor(this.eraser.colors.skin).toFixed(3)})`;
-        ctx.globalAlpha = .9;
         ctx.drawImage(layer, 0, 0);
         ctx.restore();
     }

@@ -62,6 +62,64 @@ export function recolorPixels(data, target) {
     return data;
 }
 
+/** Box-blurred alpha (0..1) with the given radius: how "inside" the cut-out each pixel is. */
+function boxAlpha(data, w, h, r) {
+    const a = new Float32Array(w * h), tmp = new Float32Array(w * h), out = new Float32Array(w * h);
+    for (let i = 0; i < w * h; i++) a[i] = data[i * 4 + 3] / 255;
+    const span = 2 * r + 1;
+    for (let y = 0; y < h; y++) {
+        let sum = 0;
+        for (let x = -r; x <= r; x++) sum += a[y * w + clamp(x, 0, w - 1)];
+        for (let x = 0; x < w; x++) {
+            tmp[y * w + x] = sum / span;
+            sum += a[y * w + Math.min(w - 1, x + r + 1)] - a[y * w + Math.max(0, x - r)];
+        }
+    }
+    for (let x = 0; x < w; x++) {
+        let sum = 0;
+        for (let y = -r; y <= r; y++) sum += tmp[clamp(y, 0, h - 1) * w + x];
+        for (let y = 0; y < h; y++) {
+            out[y * w + x] = sum / span;
+            sum += tmp[Math.min(h - 1, y + r + 1) * w + x] - tmp[Math.max(0, y - r) * w + x];
+        }
+    }
+    return out;
+}
+
+/**
+ * Removes the light outline that cut-out photos keep along their edges (studio
+ * background mixed into the strand pixels next to the cut). Pixels near the
+ * edge that are lighter than the solid hair are pulled toward its mean colour,
+ * more the closer they are to the edge and the more transparent they are.
+ * Without it a dark style gets a pale rim, most visible along the hairline.
+ * Dark edge strands are real and stay as they are.
+ * @param {Uint8ClampedArray} data RGBA, edited in place
+ * @param {number} w @param {number} h
+ * @param {number} [radius] edge band width in pixels
+ */
+export function defringePixels(data, w, h, radius = 6) {
+    let r = 0, g = 0, b = 0, n = 0;
+    for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] < 250) continue;
+        r += data[i]; g += data[i + 1]; b += data[i + 2]; n++;
+    }
+    if (!n) return data;
+    const mean = [r / n, g / n, b / n];
+    const meanL = luminance(...mean);
+    const inside = boxAlpha(data, w, h, radius);
+    for (let p = 0, i = 0; p < w * h; p++, i += 4) {
+        const a = data[i + 3];
+        if (!a) continue;
+        const edge = clamp((1 - inside[p]) * 3, 0, 1) * .85 + (1 - a / 255) * .5;
+        if (edge <= 0) continue;
+        const l = luminance(data[i], data[i + 1], data[i + 2]);
+        if (l <= meanL) continue;
+        const t = clamp(edge, 0, 1);
+        for (let c = 0; c < 3; c++) data[i + c] = data[i + c] * (1 - t) + mean[c] * t;
+    }
+    return data;
+}
+
 /**
  * Brightness multiplier for the hair so it follows the scene exposure.
  * The assets are lit like a studio shot of skin at ~150 luminance; a dim
@@ -120,12 +178,15 @@ const FEATHER_PX = 1.4;
 export function prepareHairCanvas(img, { rgb = null, faceWidthPx }) {
     const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
     const hair = makeCanvas(w, h);
-    const hctx = hair.getContext("2d", { willReadFrequently: Boolean(rgb) });
+    const hctx = hair.getContext("2d", { willReadFrequently: true });
     hctx.drawImage(img, 0, 0, w, h);
-    if (rgb) {
+    try {
         const data = hctx.getImageData(0, 0, w, h);
-        recolorPixels(data.data, rgb);
+        defringePixels(data.data, w, h);
+        if (rgb) recolorPixels(data.data, rgb);
         hctx.putImageData(data, 0, 0);
+    } catch (error) {
+        if (rgb) throw error;   // recolour needs pixel access; the plain asset can still be drawn
     }
     const filters = filterSupport();
     if (filters) {
@@ -153,6 +214,48 @@ export function prepareHairCanvas(img, { rgb = null, faceWidthPx }) {
     }
     ctx.drawImage(hair, 0, 0);
     return out;
+}
+
+/**
+ * Camera noise level of a photo: standard deviation of the luma difference
+ * between horizontal neighbours (divided by √2), measured in a skin patch.
+ * Filled-in areas are smooth; grain of this size makes them match the photo.
+ * @param {Uint8ClampedArray} data RGBA patch
+ */
+export function estimateGrain(data, width, height) {
+    let sum = 0, sq = 0, n = 0;
+    for (let y = 0; y < height; y++) {
+        for (let x = 0; x + 1 < width; x++) {
+            const i = (y * width + x) * 4;
+            const d = luminance(data[i], data[i + 1], data[i + 2]) - luminance(data[i + 4], data[i + 5], data[i + 6]);
+            sum += d; sq += d * d; n++;
+        }
+    }
+    if (n < 16) return 0;
+    const variance = Math.max(0, sq / n - (sum / n) ** 2);
+    return clamp(Math.sqrt(variance / 2), 0, 12);
+}
+
+/**
+ * A w×h canvas of mid-grey noise (for "overlay" blending) with the given
+ * standard deviation in 0..255 luma units. Deterministic per seed.
+ */
+export function makeGrainCanvas(w, h, sigma, seed = 1) {
+    const c = makeCanvas(w, h);
+    const ctx = c.getContext("2d");
+    const img = ctx.createImageData(w, h);
+    let s = seed >>> 0 || 1;
+    const rand = () => { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
+    // overlay on mid-tones moves the base by about the noise's own deviation;
+    // uniform noise of half-range sigma·√3 has standard deviation sigma
+    const amp = sigma * Math.sqrt(3);
+    for (let i = 0; i < img.data.length; i += 4) {
+        const v = 128 + (rand() * 2 - 1) * amp;
+        img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
+        img.data[i + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    return c;
 }
 
 export { filterSupport as canvasFilterSupported };

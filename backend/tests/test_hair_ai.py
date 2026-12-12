@@ -73,6 +73,18 @@ class Inputs(unittest.TestCase):
         self.assertEqual(hair_ai.describe_color("mine", [20, 18, 16]), "natural black")
         self.assertEqual(hair_ai.describe_color("mine", [180, 150, 110]), "natural light brown")
         self.assertEqual(hair_ai.describe_color(None, None), "natural")
+        self.assertEqual(hair_ai.describe_color("original", None), hair_ai.STYLE_OWN_COLOR)
+
+    def test_full_prompts_take_only_the_cut_from_the_reference(self):
+        for make in (hair_ai.cloudflare_full_prompt, hair_ai.gemini_prompt):
+            mine = make("Spiky", "natural black")
+            self.assertIn("Hair colour: natural black", mine)
+            self.assertIn("not its colour", mine)
+            self.assertIn("blend into the background", mine)
+            self.assertIn("exactly the same", mine)
+            own = make("Spiky", hair_ai.describe_color("original", None))
+            self.assertIn("same as the hairstyle in the second image", own)
+            self.assertNotIn("not its colour", own)
 
     def test_cloudflare_form_is_multipart_for_flux2(self):
         g = png_bytes()

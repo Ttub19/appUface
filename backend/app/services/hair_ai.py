@@ -146,7 +146,12 @@ def image_size(raw: bytes) -> tuple[int, int]:
         return im.size
 
 
+STYLE_OWN_COLOR = "the same colour as the hairstyle in the second image"
+
+
 def describe_color(color_id: Optional[str], color_rgb: Optional[list]) -> str:
+    if color_id == "original":
+        return STYLE_OWN_COLOR
     if color_id in HAIR_COLOR_WORDS:
         return HAIR_COLOR_WORDS[color_id]
     if color_rgb and len(color_rgb) == 3:      # "เหมือนผมฉัน" / style colour: describe the sampled RGB
@@ -155,6 +160,25 @@ def describe_color(color_id: Optional[str], color_rgb: Optional[list]) -> str:
         tone = "black" if lum < 45 else "dark brown" if lum < 85 else "brown" if lum < 130 else "light brown" if lum < 170 else "blonde"
         return f"natural {tone}"
     return "natural"
+
+
+def colour_rule(color_words: str) -> str:
+    """The colour sentence of the full-mode prompts. The hairstyle picture is only a guide for the cut:
+    without this the model copies its studio colour (reddish browns) instead of the requested one."""
+    if color_words == STYLE_OWN_COLOR:
+        return "Hair colour: the same as the hairstyle in the second image. "
+    return (f"Hair colour: {color_words}, one even natural tone with no highlights or streaks of other colours. "
+            "Take only the cut, shape, length, parting and texture from the second image, not its colour or lighting. ")
+
+
+# Shared by both full-mode prompts: what makes generated hair read as a sticker.
+REALISM_RULES = ("The hair must look completely real: individual strands, natural volume, a soft natural hairline, "
+                 "and soft, slightly irregular tips that blend into the background (no hard cut-out outline, no stiff "
+                 "razor-sharp edges, no glossy plastic shine). Lighting, white balance, sharpness and camera noise of "
+                 "the hair must match the first photo. ")
+KEEP_RULES = ("Remove the old hair where the new style is shorter. Keep the person's face, identity, expression, "
+              "skin, eyes, eyebrows, ears, clothes, pose, background, framing and image size exactly the same as "
+              "the first image; do not add shadows, stubble or make-up to the face. ")
 
 
 def cloudflare_prompt(style_name: str, color_words: str) -> str:
@@ -168,20 +192,15 @@ def cloudflare_prompt(style_name: str, color_words: str) -> str:
 
 def gemini_prompt(style_name: str, color_words: str) -> str:
     return (f"Edit the first photo: give the person the {style_name} hairstyle shown in the second image, "
-            f"with {color_words} hair. Make the hair look completely real (natural strands, volume, lighting and "
-            "shadows matching the photo), fitted to this person's head. Keep the face, identity, expression, skin, "
-            "eyes, clothes, background, framing and image size exactly the same; change only the hair. "
-            "Return only the edited photo.")
+            "fitted to this person's head. " + colour_rule(color_words) + REALISM_RULES + KEEP_RULES
+            + "Change only the hair. Return only the edited photo.")
 
 
 def cloudflare_full_prompt(style_name: str, color_words: str) -> str:
     """Meitu-style edit: image 1 = the user's photo, image 2 = the hairstyle to put on them."""
     return (f"Change only the hairstyle of the person in the first image. Give them the {style_name} hairstyle shown "
-            f"in the second image, with {color_words} hair. The new hair must look completely real: natural strands, "
-            "volume, hairline, soft shadows and lighting that match the first photo, fitted to the person's head. "
-            "Remove the old hair where the new style is shorter. Keep the person's face, identity, expression, skin, "
-            "eyes, eyebrows, ears, clothes, pose, background, framing and image size exactly the same as the first image. "
-            "Photorealistic photo, no wig, no drawing, no text.")
+            "in the second image, fitted to the person's head. " + colour_rule(color_words) + REALISM_RULES + KEEP_RULES
+            + "Photorealistic photo, no wig, no drawing, no text.")
 
 
 def flux_size(width: int, height: int, max_side: int = FULL_MAX_SIDE) -> tuple[int, int]:

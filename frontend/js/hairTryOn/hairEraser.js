@@ -8,17 +8,42 @@ const FREE_CONF = .2;
 /** Skin samples further than this (RGB distance) from the cheek/forehead tone are brows, eyes or glasses: not used for the forehead fill. */
 const SKIN_TOLERANCE = 70;
 
+/**
+ * Forehead fill keeps the skin tone and only borrows light/shade from the interpolation:
+ * next to bangs the nearest "skin" pixels are often brows, glasses frames or shadow,
+ * and without this clamp the forehead turns into a grey patch.
+ */
+const FOREHEAD_SHADE_RANGE = [.86, 1.08];
+const lum = (r, g, b) => .299 * r + .587 * g + .114 * b;
+
+/** Skin colour scaled by the fill's brightness relative to it (clamped), into out[o..o+2]. */
+export function skinToned(fill, skin, out, o) {
+    const base = Math.max(1, lum(skin[0], skin[1], skin[2]));
+    const k = clamp(lum(fill[0], fill[1], fill[2]) / base, FOREHEAD_SHADE_RANGE[0], FOREHEAD_SHADE_RANGE[1]);
+    out[o] = skin[0] * k; out[o + 1] = skin[1] * k; out[o + 2] = skin[2] * k;
+}
+
 function smoothstep(edge0, edge1, x) {
     const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
     return t * t * (3 - 2 * t);
 }
 
-function ellipseTester(e) {
+/** Temples: above the eyes the skin fill reaches this much wider than the face ellipse. */
+export const TEMPLE_WIDEN = 1.14;
+
+/**
+ * Inside the face ellipse, or in its upper part widened to the temples. Hair erased beside the
+ * forehead is skin on a real head; filling it with the wall behind leaves a pale band between
+ * the forehead and the new hairstyle.
+ */
+function ellipseTester(e, templeWiden = 1) {
     const c = Math.cos(e.angle), s = Math.sin(e.angle), irx = 1 / e.rx, iry = 1 / e.ry;
+    const iw = 1 / templeWiden;
     return (x, y) => {
         const dx = x - e.cx, dy = y - e.cy;
         const u = (dx * c + dy * s) * irx, v = (-dx * s + dy * c) * iry;
-        return u * u + v * v <= 1;
+        if (u * u + v * v <= 1) return true;
+        return v < -.25 && (u * iw) ** 2 + v * v <= 1;
     };
 }
 
@@ -139,12 +164,13 @@ export function pushPullFill(frame, valid, width, height, need = null) {
  * @param {{x:number,y:number}} [p.skinPoint] - forehead point (legacy single sample)
  * @param {{x:number,y:number}[]} [p.skinPoints] - skin sample points (forehead + cheeks)
  * @param {{skin?:number[], bg?:number[], hair?:number[]}} [p.previous] - colours from last frame
+ * @param {number} [p.templeWiden] - >1 widens the skin area above the eyes (see TEMPLE_WIDEN)
  * @returns {{rgba:Uint8ClampedArray, skin:number[]|null, bg:number[]|null, hair:number[]|null, coverage:number}}
  */
-export function buildEraseLayer({ conf, frame, width, height, ellipse, skinPoint, skinPoints, previous = {} }) {
+export function buildEraseLayer({ conf, frame, width, height, ellipse, skinPoint, skinPoints, previous = {}, templeWiden = 1 }) {
     const n = width * height;
     if (conf.length < n || frame.length < n * 4) throw new RangeError("mask/frame size mismatch");
-    const inFace = ellipseTester(ellipse);
+    const inFace = ellipseTester(ellipse, templeWiden);
     const face = new Uint8Array(n);
     for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) face[y * width + x] = inFace(x, y) ? 1 : 0;
 
@@ -209,7 +235,9 @@ export function buildEraseLayer({ conf, frame, width, height, ellipse, skinPoint
             if (alpha <= 0) continue;
             const o = i * 4;
             const src = face[i] ? (skinFill || bgFill) : (bgFill || skinFill);
-            if (src) {
+            if (src && face[i] && skinColor) {
+                skinToned([src[i * 3], src[i * 3 + 1], src[i * 3 + 2]], skinColor, rgba, o);
+            } else if (src) {
                 rgba[o] = src[i * 3]; rgba[o + 1] = src[i * 3 + 1]; rgba[o + 2] = src[i * 3 + 2];
             } else if (flatSkin) {
                 rgba[o] = flatSkin[0]; rgba[o + 1] = flatSkin[1]; rgba[o + 2] = flatSkin[2];
