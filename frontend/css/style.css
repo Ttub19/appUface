@@ -765,7 +765,18 @@ img { -webkit-user-drag: none; }
 .booking-contact-list{display:grid;gap:8px;color:var(--ink-2);font-size:14px}
 .booking-hours{padding:12px 0;border-block:1px solid var(--border)}
 .booking-hours>div{display:flex;justify-content:space-between;padding:4px 0;color:var(--ink-3);font-size:13px}
-.booking-slots{display:flex;flex-wrap:wrap;gap:8px;min-height:48px;align-items:center}
+.booking-hours summary{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 10px;cursor:pointer;list-style:none;font-size:14px;color:var(--ink);font-weight:500}
+.booking-hours summary::-webkit-details-marker{display:none}
+.booking-hours summary i{color:var(--accent);margin-right:4px}
+.booking-hours summary small{color:var(--accent);font-size:12px;font-weight:500;white-space:nowrap}
+.booking-hours[open] summary{margin-bottom:6px}
+.booking-hours[open] summary small{visibility:hidden}
+.booking-slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;min-height:48px;align-items:center}
+.booking-slots>.booking-spinner,.booking-slots>.booking-error,.booking-slots-empty{grid-column:1/-1}
+.booking-slots-empty{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0;color:var(--ink-3);font-size:14px}
+.booking-next-free{display:inline-flex;align-items:center;gap:8px;color:var(--ink-2)}
+.booking-next-free .booking-button{min-height:38px;padding:0 14px}
+.booking-slot-field{display:flex;flex-direction:column;gap:8px}
 .booking-slot{min-width:80px;min-height:42px;border:1px solid var(--border-strong);border-radius:8px;background:var(--surface);font-size:14px;font-weight:500;color:var(--ink);font-variant-numeric:tabular-nums;transition:all var(--dur-fast) var(--ease)}
 .booking-slot:hover{border-color:var(--accent)}
 .booking-slot.selected{background:var(--accent);border-color:var(--accent);color:var(--accent-text)}
@@ -861,6 +872,8 @@ img { -webkit-user-drag: none; }
     .booking-appointment-main{grid-column:1/-1}
     .booking-mini-form,.booking-service-form{grid-template-columns:1fr}
     /* day + "closed" on one line, open – close times on the next (time inputs need ~90px each) */
+    .booking-slots{grid-template-columns:repeat(4,minmax(0,1fr))}
+    .booking-slot{min-width:0}
     .booking-hours-edit-row{grid-template-columns:minmax(0,1fr) 18px minmax(0,1fr);gap:6px 4px;padding-bottom:6px;border-bottom:1px solid var(--border)}
     .booking-hours-edit-row>:nth-child(2){grid-column:3;justify-self:end}
     .booking-hours-edit-row input[type=time]{min-width:0;width:100%}
