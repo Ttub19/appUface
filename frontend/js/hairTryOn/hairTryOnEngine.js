@@ -7,8 +7,7 @@ import {
 } from "./headPose.js";
 
 // MediaPipe Tasks Vision: one pinned build for the whole app (see mediapipeTasks.js)
-import { FACE_LANDMARKER_MODEL, createTask, loadVision } from "../mediapipeTasks.js";
-const HAIR_SEGMENTER_MODEL = "https://storage.googleapis.com/mediapipe-models/image_segmenter/hair_segmenter/float32/latest/hair_segmenter.tflite";
+import { FACE_LANDMARKER_MODEL, HAIR_SEGMENTER_MODEL, createTask, loadVision } from "../mediapipeTasks.js";
 
 /** Width the frame is downscaled to before hair segmentation (mask cost scales with this). */
 const SEGMENT_WIDTH = 384;

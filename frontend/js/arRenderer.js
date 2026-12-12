@@ -95,7 +95,12 @@ export const ArRenderer = {
     },
 
     /** Draws the live golden-ratio measurement mesh (landmark dots + guide lines) on a canvas. */
-    drawGoldenMesh(ctx, lm, w, h) {
+    /**
+     * Light dot mesh + measurement guides. With `guides` (goldenGuides()) the thirds lines
+     * start at the real hairline and the five-fifths ticks are drawn at eye level; without
+     * them the older landmark-10 line is drawn.
+     */
+    drawGoldenMesh(ctx, lm, w, h, guides = null) {
         ctx.clearRect(0, 0, w, h);
         ctx.save();
 
@@ -105,7 +110,28 @@ export const ArRenderer = {
             ctx.arc(lm[i].x * w, lm[i].y * h, 1.4, 0, Math.PI * 2);
             ctx.fill();
         }
-
+        if (guides) {
+            const line = (seg) => { ctx.beginPath(); ctx.moveTo(seg.a.x, seg.a.y); ctx.lineTo(seg.b.x, seg.b.y); ctx.stroke(); };
+            const lw = Math.max(1.5, w / 480);
+            ctx.lineCap = "round";
+            ctx.strokeStyle = "rgba(255,255,255,0.55)";
+            ctx.lineWidth = lw;
+            ctx.setLineDash([4 * lw, 3 * lw]);
+            line(guides.midline);
+            ctx.setLineDash([]);
+            ctx.strokeStyle = "#E3B341";                       // thirds: gold
+            ctx.lineWidth = lw * 1.4;
+            guides.thirds.forEach((seg, i) => {
+                ctx.setLineDash(i === 0 && guides.hairlineEstimated ? [6 * lw, 4 * lw] : []);
+                line(seg);
+            });
+            ctx.setLineDash([]);
+            ctx.strokeStyle = "#7FB2FF";                       // fifths: blue ticks at eye level
+            ctx.lineWidth = lw;
+            guides.fifths.forEach(line);
+            ctx.restore();
+            return;
+        }
         const vertPts = [LM.FOREHEAD, LM.GLABELLA, LM.NOSE_BASE, LM.CHIN].map((i) => ({ x: lm[i].x * w, y: lm[i].y * h }));
         ctx.strokeStyle = "rgba(255,255,255,0.7)";
         ctx.lineWidth = 2;

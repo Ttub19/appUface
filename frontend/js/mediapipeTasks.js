@@ -10,6 +10,8 @@
 // Pinned so the JS bundle and its WASM files always match.
 export const TASKS_VISION_VERSION = "0.10.14";
 export const TASKS_VISION_BASE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${TASKS_VISION_VERSION}`;
+export const HAIR_SEGMENTER_MODEL =
+    "https://storage.googleapis.com/mediapipe-models/image_segmenter/hair_segmenter/float32/latest/hair_segmenter.tflite";
 export const FACE_LANDMARKER_MODEL =
     "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
 

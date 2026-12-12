@@ -1,7 +1,9 @@
 import { appState } from "../state.js";
 import { showToast } from "./toast.js";
 import { FaceARSession } from "../cameraUtils.js";
-import { GoldenRatioCalc, GoldenRatioStabilizer } from "../goldenRatioCalc.js";
+import { GoldenRatioCalc, GoldenRatioStabilizer, goldenGuides } from "../goldenRatioCalc.js";
+import { HAIR_SEGMENTER_MODEL, createTask, loadVision } from "../mediapipeTasks.js";
+import { measureHairlineLift } from "../hairTryOn/headPose.js";
 import { ArRenderer } from "../arRenderer.js";
 import { clamp } from "../landmarks.js";
 import { apiClient } from "../apiClient.js";
@@ -12,6 +14,64 @@ let goldenFrameCount = 0;
 let lastMetrics = null;
 let frozen = false;          // after "บันทึกผล": camera off, last frame + result kept until "วัดใหม่"
 const goldenStabilizer = new GoldenRatioStabilizer();
+
+// ---- real hairline from the hair mask (landmark 10 is well below it)
+const HAIR_EVERY = 12;          // frames between hair-mask samples (~2.5/s at 30fps)
+const HAIR_SAMPLE_WIDTH = 256;
+const HAIR_SAMPLES = 9;
+let hairSegmenterPromise = null;
+let hairSegmenter = null;
+let hairCanvas = null;
+let liftSamples = [];           // measured lifts (temple widths above landmark 10); null = not visible
+
+function loadHairSegmenter() {
+    hairSegmenterPromise ??= (async () => {
+        const { vision, fileset } = await loadVision();
+        return createTask(vision.ImageSegmenter, fileset, {
+            baseOptions: { modelAssetPath: HAIR_SEGMENTER_MODEL },
+            runningMode: "IMAGE",
+            outputCategoryMask: false,
+            outputConfidenceMasks: true,
+        });
+    })().then((task) => { hairSegmenter = task; return task; }).catch((error) => {
+        console.warn("hair segmenter unavailable, hairline will be estimated", error);
+        hairSegmenterPromise = null;
+        return null;
+    });
+    return hairSegmenterPromise;
+}
+
+/** Median of the recent hairline measurements, or null while most frames can't see it (bangs, hat). */
+function currentHairlineLift() {
+    const seen = liftSamples.filter((v) => v !== null);
+    if (seen.length < 3 || seen.length * 2 < liftSamples.length) return null;
+    const sorted = [...seen].sort((a, b) => a - b);
+    return sorted[Math.floor(sorted.length / 2)];
+}
+
+function sampleHairline(landmarks) {
+    const video = document.getElementById("golden-video");
+    if (!hairSegmenter || !video?.videoWidth) return;
+    const sw = Math.min(HAIR_SAMPLE_WIDTH, video.videoWidth);
+    const sh = Math.round(sw * video.videoHeight / video.videoWidth);
+    hairCanvas ??= document.createElement("canvas");
+    if (hairCanvas.width !== sw || hairCanvas.height !== sh) { hairCanvas.width = sw; hairCanvas.height = sh; }
+    hairCanvas.getContext("2d").drawImage(video, 0, 0, sw, sh);
+    let conf = null;
+    try {
+        hairSegmenter.segment(hairCanvas, (res) => {
+            const masks = res.confidenceMasks;
+            const mask = masks?.[masks.length - 1];          // hair_segmenter: [background, hair]
+            if (mask && mask.width === sw && mask.height === sh) conf = new Float32Array(mask.getAsFloat32Array());
+        });
+    } catch (error) {
+        console.warn("hair segmentation failed", error);
+        return;
+    }
+    if (!conf) return;
+    liftSamples.push(measureHairlineLift({ conf, width: sw, height: sh, landmarks }));
+    if (liftSamples.length > HAIR_SAMPLES) liftSamples.shift();
+}
 const START_LABEL = '<i class="fa-solid fa-camera"></i>เริ่มวัดสัดส่วน';
 const AGAIN_LABEL = '<i class="fa-solid fa-rotate-right"></i>วัดใหม่';
 
@@ -43,6 +103,8 @@ export async function startGoldenSession() {
     goldenFrameCount = 0;
     lastMetrics = null;
     goldenStabilizer.reset();
+    liftSamples = [];
+    loadHairSegmenter();              // in the background; until it's ready the hairline is estimated
     setSaveButtonSaved(false);
     loading.classList.remove("hidden");
     openBtn.disabled = true;
@@ -80,6 +142,7 @@ export function stopGoldenSession() {
     lastMetrics = null;
     goldenFrameCount = 0;
     goldenStabilizer.reset();
+    liftSamples = [];
     setGoldenSaveEnabled(false);
     const els = ["golden-video", "golden-canvas"].map((id) => document.getElementById(id));
     els.forEach((el) => el && el.classList.add("hidden"));
@@ -108,14 +171,17 @@ function onGoldenFrame(landmarks, w, h) {
         return;
     }
     hint.classList.add("hidden");
-    ArRenderer.drawGoldenMesh(ctx, landmarks, w, h);
+    const hairlineLift = currentHairlineLift();
+    ArRenderer.drawGoldenMesh(ctx, landmarks, w, h,
+        { ...goldenGuides(landmarks, w, h, hairlineLift), hairlineEstimated: hairlineLift === null });
 
     // Throttle the score UI update — smooth enough to feel live without
     // thrashing layout on every single video frame (~30fps).
     goldenFrameCount++;
+    if (goldenFrameCount % HAIR_EVERY === 3) sampleHairline(landmarks);
     if (goldenFrameCount % 6 !== 0) return;
     try {
-        const frameMetrics = GoldenRatioCalc.compute(landmarks, w, h);
+        const frameMetrics = GoldenRatioCalc.compute(landmarks, w, h, { hairlineLift });
         if (!frameMetrics.quality.isUsable) {
             lastMetrics = null;
             goldenStabilizer.reset();
@@ -151,6 +217,26 @@ function updateGoldenScoreUI(m) {
     document.getElementById("golden-bar-ratio").style.width = clamp(m.ratioScore, 0, 100) + "%";
     document.getElementById("golden-symmetry-value").innerText = Math.round(m.symmetryScore) + "%";
     document.getElementById("golden-bar-symmetry").style.width = clamp(m.symmetryScore, 0, 100) + "%";
+
+    const note = document.getElementById("golden-hairline-note");
+    if (note) {
+        note.innerHTML = m.hairlineEstimated
+            ? '<i class="fa-solid fa-circle-info"></i> ไม่เห็นไรผมชัด (เช่น มีหน้าม้า) หน้าผากเป็นค่าประมาณ'
+            : '<i class="fa-solid fa-check"></i> วัดหน้าผากจากไรผมจริงในภาพ';
+    }
+    const set = (id, text, bar, pct) => {
+        const el = document.getElementById(id);
+        if (el) el.innerHTML = text;
+        const b = document.getElementById(bar);
+        if (b) b.style.width = clamp(pct ?? 0, 0, 100) + "%";
+    };
+    set("golden-fifths-value", `${Math.round(m.fifthsScore)}%`, "golden-bar-fifths", m.fifthsScore);
+    set("golden-eyes-value", m.eyeSpacing === null ? "--"
+        : `${m.eyeSpacing.toFixed(2)} : 1 <span class="text-slate-400">(1.00)</span>`,
+        "golden-bar-eyes", m.eyeSpacing === null ? 0 : clamp(100 - Math.abs(m.eyeSpacing - 1) * 120, 0, 100));
+    set("golden-mouth-value", m.mouthNose === null ? "--"
+        : `${m.mouthNose.toFixed(2)} : 1 <span class="text-slate-400">(1.618)</span>`,
+        "golden-bar-mouth", m.mouthNoseScore);
 }
 
 function setSaveButtonSaved(saved) {
@@ -245,6 +331,8 @@ export async function shareGoldenRatioResult() {
                 { label: "ปลายจมูก–คาง", value: `${m.thirds[2].toFixed(1)}%`, pct: m.thirds[2] },
                 { label: "ยาว : กว้าง (ทองคำ 1.618)", value: `${m.ratio.toFixed(2)} : 1`, pct: m.ratioScore },
                 { label: "สมมาตรซ้าย–ขวา", value: `${Math.round(m.symmetryScore)}%`, pct: m.symmetryScore },
+                { label: "แบ่ง 5 ส่วนแนวนอน", value: `${Math.round(m.fifthsScore)}%`, pct: m.fifthsScore },
+                ...(m.mouthNose === null ? [] : [{ label: "ปาก : จมูก (ทองคำ 1.618)", value: `${m.mouthNose.toFixed(2)} : 1`, pct: m.mouthNoseScore }]),
             ],
         });
         const how = await shareCard({

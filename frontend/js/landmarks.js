@@ -4,7 +4,8 @@ export const LM = Object.freeze({
     FOREHEAD_CENTER: 151, // mid-forehead skin, used to sample skin tone
     CHEEK_SKIN_L: 50,   // cheek skin below the eyes (never covered by bangs)
     CHEEK_SKIN_R: 280,
-    GLABELLA: 168,
+    GLABELLA: 168,      // between the eyes (nasion level)
+    BROW_MID: 9,        // between the eyebrows: the brow line of the facial thirds
     NOSE_BRIDGE: 6,
     NOSE_TIP: 1,
     NOSE_BASE: 2,
@@ -25,6 +26,8 @@ export const LM = Object.freeze({
     BROW_R_OUTER: 300,
     MOUTH_L: 61,
     MOUTH_R: 291,
+    NOSE_ALA_L: 129,    // outer edge of the nostril wings (nose width)
+    NOSE_ALA_R: 358,
     IRIS_A: 468, // optional when refineLandmarks=true
     IRIS_B: 473,
 });
