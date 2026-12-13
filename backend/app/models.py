@@ -88,6 +88,11 @@ class ScanHistory(Base):
     # store just the URL/key here instead.
     image_data_url: Mapped[str] = mapped_column(Text, nullable=True)
 
+    # Landmark proportions (3D distances) and head pose when the photo was taken, shown next to
+    # the model's answer to explain it. schemas.ScanMeasurements describes the shape. NULL for
+    # scans saved before 2026-12 or when the browser couldn't measure.
+    measurements: Mapped[dict] = mapped_column(JSONB, nullable=True)
+
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
 
     user: Mapped["User"] = relationship(back_populates="scans")

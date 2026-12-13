@@ -28,26 +28,40 @@ test("a good frontal photo passes", () => {
     assert.equal(r.blocking, false);
 });
 
-test("turned, tilted, dark, blurry and several faces are flagged but not blocking", () => {
+function turned(lm, yawDeg, pitchDeg = 0) {
+    // rotate the normalised points about the face centre (z is on the x scale, frame is square)
+    const a = yawDeg * Math.PI / 180, b = pitchDeg * Math.PI / 180;
+    return lm.map((q) => {
+        let x = q.x - .5, y = q.y - .5, z = q.z;
+        [x, z] = [x * Math.cos(a) + z * Math.sin(a), -x * Math.sin(a) + z * Math.cos(a)];
+        [y, z] = [y * Math.cos(b) - z * Math.sin(b), y * Math.sin(b) + z * Math.cos(b)];
+        return { x: x + .5, y: y + .5, z };
+    });
+}
+
+test("turned, nodding, tilted, dark, blurry and several faces are flagged but not blocking", () => {
+    const yawed = assessPhoto({ faces: 2, landmarks: turned(face(), 20), width: 600, height: 600, luma: { mean: 30, std: 10 }, sharp: 1 });
+    assert.equal(yawed.blocking, false);
+    assert.equal(yawed.poseOk, false);
+    assert.ok(Math.abs(yawed.pose.yaw) > 15);
+    for (const id of ["many-faces", "turned", "dark", "blurry"]) assert.ok(ids(yawed).includes(id), id);
+    assert.ok(ids(assessPhoto({ faces: 1, landmarks: turned(face(), 0, 25), ...ok })).includes("nodding"));
     const f = face();
-    f[LM.NOSE_TIP] = { x: .62, y: .5, z: 0 };
     f[LM.EYE_R_OUTER] = { x: .64, y: .52, z: 0 };
-    const r = assessPhoto({ faces: 2, landmarks: f, width: 600, height: 600, luma: { mean: 30, std: 10 }, sharp: 1 });
-    assert.equal(r.blocking, false);
-    for (const id of ["many-faces", "turned", "tilted", "dark", "blurry"]) assert.ok(ids(r).includes(id), id);
+    assert.ok(ids(assessPhoto({ faces: 1, landmarks: f, ...ok })).includes("tilted"));
 });
 
 test("face at the edge or tiny is flagged", () => {
     const f = face();
     f[LM.CHIN] = { x: .5, y: 1, z: 0 };
     assert.ok(ids(assessPhoto({ faces: 1, landmarks: f, ...ok })).includes("clipped"));
-    const small = face().map((q) => ({ x: .5 + (q.x - .5) * .3, y: .5 + (q.y - .5) * .3, z: 0 }));
+    const small = face().map((q) => ({ x: .5 + (q.x - .5) * .2, y: .5 + (q.y - .5) * .2, z: 0 }));
     assert.ok(ids(assessPhoto({ faces: 1, landmarks: small, ...ok })).includes("small"));
 });
 
 test("proportions and their descriptions", () => {
     const m = faceProportions(face(), 600, 600);
-    assert.ok(Math.abs(m.lengthToWidth - 1.5) < 1e-9);
+    assert.ok(Math.abs(m.lengthToWidth - 1.5) < 1e-9);   // z = 0 here, so 3D = 2D
     assert.ok(Math.abs(m.jawToCheek - .8) < 1e-9);
     assert.ok(Math.abs(m.foreheadToCheek - .85) < 1e-9);
     const rows = describeProportions(m);

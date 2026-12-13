@@ -87,13 +87,18 @@ function faceFrame(P) {
  */
 export const GoldenRatioCalc = {
     PHI,
-    compute(lm, w, h, { hairlineLift = null } = {}) {
+    /**
+     * measure: "3d" (default) uses MediaPipe depth so turning or nodding doesn't change the
+     * proportions; "2d" drops z and measures in the image plane (kept for the 2D vs 3D comparison).
+     */
+    compute(lm, w, h, { hairlineLift = null, measure = "3d" } = {}) {
         if (!Array.isArray(lm)) throw new TypeError("landmarks must be an array");
         if (![w, h].every(Number.isFinite) || w <= 0 || h <= 0) throw new RangeError("invalid frame size");
         for (const index of REQUIRED) {
             if (!isLandmarkPoint(lm[index])) throw new RangeError(`missing or invalid face landmark at index ${index}`);
         }
-        const P = (index) => ({ x: lm[index].x * w, y: lm[index].y * h, z: (Number.isFinite(lm[index].z) ? lm[index].z : 0) * w });
+        const useDepth = measure !== "2d";
+        const P = (index) => ({ x: lm[index].x * w, y: lm[index].y * h, z: (useDepth && Number.isFinite(lm[index].z) ? lm[index].z : 0) * w });
         const has = (index) => isLandmarkPoint(lm[index]);
         const { ex, ey, ez, origin, eyeSpan } = faceFrame(P);
         const F = (p) => { const d = sub(p, origin); return { x: dot(d, ex), y: dot(d, ey) }; };

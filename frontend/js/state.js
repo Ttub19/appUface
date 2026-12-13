@@ -9,6 +9,8 @@ export const appState = {
     selectedImg: null,
     resultObj: null,
     lastConfidence: null,
+    scanMeasurements: null,  // camera (smoothed) measurements for selectedImg
+    lastMeasurements: null,  // measurements shown with the last result (saved with the scan)
     genderPref: null,
     chosenHairStyle: null, // { id, name } of the last hairstyle the user picked to try on (sent with a booking) // "male" / "female": who the recommendations are for (set by the analysis)
     cameraStream: null,

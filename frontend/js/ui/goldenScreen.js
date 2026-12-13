@@ -7,6 +7,9 @@ import { measureHairlineLift } from "../hairTryOn/headPose.js";
 import { ArRenderer } from "../arRenderer.js";
 import { clamp } from "../landmarks.js";
 import { apiClient } from "../apiClient.js";
+import { toPixel3D, checkPose, POSE_MESSAGES } from "../faceGeometry.js";
+import { LandmarkSmoother } from "../landmarkSmoother.js";
+import { SMOOTHING } from "../faceConfig.js";
 import { buildShareCard, shareCard } from "../shareUtils.js";
 
 let goldenSession = null;
@@ -14,6 +17,41 @@ let goldenFrameCount = 0;
 let lastMetrics = null;
 let frozen = false;          // after "บันทึกผล": camera off, last frame + result kept until "วัดใหม่"
 const goldenStabilizer = new GoldenRatioStabilizer();
+// Measurements use the median of the last frames that passed the pose gate (the overlay
+// keeps drawing on the raw landmarks so it stays glued to the face).
+const goldenSmoother = new LandmarkSmoother(SMOOTHING.frames);
+const SMOOTH_EVERY = 2;         // push every 2nd camera frame: 20 frames ≈ 1.3 s at 30 fps
+const HINT_NO_FACE = "ยังไม่เห็นใบหน้า ลองขยับให้อยู่กลางภาพ";
+
+function setHint(hint, text) {
+    if (!text) { hint.classList.add("hidden"); return; }
+    const span = hint.querySelector("span");
+    if (span && span.dataset.text !== text) {
+        span.dataset.text = text;
+        span.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i>';
+        span.append(text);
+    }
+    hint.classList.remove("hidden");
+}
+
+// Thesis data: with localStorage.goldenCompare = "1" every measurement also logs the 2D and 3D
+// results and the head pose to the console, and keeps them in window.__goldenCompare (copy as JSON).
+const compareLogOn = () => { try { return localStorage.getItem("goldenCompare") === "1"; } catch { return false; } };
+function logCompare(points, w, h, hairlineLift) {
+    const px = toPixel3D(points, w, h);
+    const pose = checkPose(px, w, { mirrored: true }).pose;
+    const m2 = GoldenRatioCalc.compute(points, w, h, { hairlineLift, measure: "2d" });
+    const m3 = GoldenRatioCalc.compute(points, w, h, { hairlineLift, measure: "3d" });
+    const row = { t: Math.round(performance.now()), yaw: +pose.yaw.toFixed(1), pitch: +pose.pitch.toFixed(1), roll: +pose.roll.toFixed(1),
+        ratio2d: +m2.ratio.toFixed(4), ratio3d: +m3.ratio.toFixed(4), overall2d: +m2.overall.toFixed(1), overall3d: +m3.overall.toFixed(1) };
+    (window.__goldenCompare ||= []).push(row);
+    console.info("[golden 2D/3D]", row);
+}
+
+function resetMeasurement() {
+    goldenStabilizer.reset();
+    goldenSmoother.reset();
+}
 
 // ---- real hairline from the hair mask (landmark 10 is well below it)
 const HAIR_EVERY = 12;          // frames between hair-mask samples (~2.5/s at 30fps)
@@ -102,7 +140,7 @@ export async function startGoldenSession() {
     frozen = false;
     goldenFrameCount = 0;
     lastMetrics = null;
-    goldenStabilizer.reset();
+    resetMeasurement();
     liftSamples = [];
     loadHairSegmenter();              // in the background; until it's ready the hairline is estimated
     setSaveButtonSaved(false);
@@ -141,7 +179,7 @@ export function stopGoldenSession() {
     document.getElementById("golden-open-btn").innerHTML = START_LABEL;
     lastMetrics = null;
     goldenFrameCount = 0;
-    goldenStabilizer.reset();
+    resetMeasurement();
     liftSamples = [];
     setGoldenSaveEnabled(false);
     const els = ["golden-video", "golden-canvas"].map((id) => document.getElementById(id));
@@ -164,29 +202,43 @@ function onGoldenFrame(landmarks, w, h) {
 
     if (!landmarks) {
         ctx.clearRect(0, 0, w, h);
-        hint.classList.remove("hidden");
+        setHint(hint, HINT_NO_FACE);
         lastMetrics = null;
-        goldenStabilizer.reset();
+        resetMeasurement();
         setGoldenSaveEnabled(false);
         return;
     }
-    hint.classList.add("hidden");
     const hairlineLift = currentHairlineLift();
     ArRenderer.drawGoldenMesh(ctx, landmarks, w, h,
         { ...goldenGuides(landmarks, w, h, hairlineLift), hairlineEstimated: hairlineLift === null });
 
-    // Throttle the score UI update — smooth enough to feel live without
-    // thrashing layout on every single video frame (~30fps).
     goldenFrameCount++;
     if (goldenFrameCount % HAIR_EVERY === 3) sampleHairline(landmarks);
-    if (goldenFrameCount % 6 !== 0) return;
+
+    // pose gate: only frontal frames go into the smoothing window
+    if (goldenFrameCount % SMOOTH_EVERY === 0) {
+        const points = toPixel3D(landmarks, w, h);
+        const gate = checkPose(points, w, { mirrored: true });
+        if (!gate.ok) {
+            setHint(hint, POSE_MESSAGES[gate.issue]);
+            lastMetrics = null;
+            resetMeasurement();
+            setGoldenSaveEnabled(false);
+            return;
+        }
+        goldenSmoother.push(points);
+        setHint(hint, goldenSmoother.full ? null : `กำลังเก็บข้อมูล ${goldenSmoother.count}/${goldenSmoother.size}`);
+    }
+    // Throttle the score UI update — smooth enough to feel live without thrashing layout.
+    if (goldenFrameCount % 6 !== 0 || !goldenSmoother.full) return;
     try {
-        const frameMetrics = GoldenRatioCalc.compute(landmarks, w, h, { hairlineLift });
+        const smoothed = goldenSmoother.value().map((p) => ({ x: p.x / w, y: p.y / h, z: p.z / w }));
+        const frameMetrics = GoldenRatioCalc.compute(smoothed, w, h, { hairlineLift });
+        if (compareLogOn()) logCompare(smoothed, w, h, hairlineLift);
         if (!frameMetrics.quality.isUsable) {
             lastMetrics = null;
             goldenStabilizer.reset();
             setGoldenSaveEnabled(false);
-            hint.classList.remove("hidden");
             return;
         }
         const metrics = goldenStabilizer.push(frameMetrics);
@@ -196,7 +248,7 @@ function onGoldenFrame(landmarks, w, h) {
     } catch (e) {
         console.error("Golden ratio calculation failed:", e);
         lastMetrics = null;
-        goldenStabilizer.reset();
+        resetMeasurement();
         setGoldenSaveEnabled(false);
     }
 }

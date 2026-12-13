@@ -28,9 +28,12 @@ function loadFaceTracker() {
     return trackerPromise;
 }
 
-/** Owns one webcam + face-landmark pipeline. onFrame(landmarks | null, videoWidth, videoHeight) runs per video frame. */
+/**
+ * Owns one webcam + face-landmark pipeline. onFrame(landmarks | null, videoWidth, videoHeight) runs per video frame.
+ * maxFps (optional) caps how often landmarks are detected; the AR screens leave it unset (every frame).
+ */
 export class FaceARSession {
-    constructor({ video, onFrame }) {
+    constructor({ video, onFrame, maxFps = 0 }) {
         if (!video || typeof onFrame !== "function") throw new TypeError("FaceARSession requires video and onFrame");
         this.video = video;
         this.onFrame = onFrame;
@@ -41,6 +44,8 @@ export class FaceARSession {
         this.rafId = 0;
         this.lastVideoTime = -1;
         this.lastTimestamp = 0;
+        this.minInterval = maxFps > 0 ? 1000 / maxFps : 0;
+        this.lastDetect = -Infinity;
     }
 
     async start() {
@@ -86,7 +91,9 @@ export class FaceARSession {
     tick(generation) {
         if (!this.running || generation !== this.generation) return;
         const v = this.video;
-        if (v.readyState >= 2 && v.currentTime !== this.lastVideoTime) {
+        const due = !this.minInterval || performance.now() - this.lastDetect >= this.minInterval - 2;
+        if (due && v.readyState >= 2 && v.currentTime !== this.lastVideoTime) {
+            this.lastDetect = performance.now();
             this.lastVideoTime = v.currentTime;
             // detectForVideo needs strictly increasing timestamps
             const now = Math.max(performance.now(), this.lastTimestamp + 1);

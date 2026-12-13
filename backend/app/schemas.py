@@ -139,12 +139,27 @@ class ModelVariant(BaseModel):
     default: bool = False
 
 
+class ScanMeasurements(BaseModel):
+    """Measured in the browser: proportions from 3D landmark distances + head pose (degrees)."""
+    model_config = ConfigDict(extra="forbid")
+
+    source: Literal["camera", "upload"]
+    frames: int = Field(ge=1, le=120)                 # camera: median of this many frontal frames
+    length_to_width: float = Field(ge=0, le=5)        # d(10,152) / d(234,454)
+    forehead_to_cheek: float = Field(ge=0, le=5)      # d(54,284) / d(234,454)
+    jaw_to_cheek: float = Field(ge=0, le=5)           # d(172,397) / d(234,454)
+    yaw: Optional[float] = Field(default=None, ge=-180, le=180)
+    pitch: Optional[float] = Field(default=None, ge=-180, le=180)
+    roll: Optional[float] = Field(default=None, ge=-180, le=180)
+
+
 class ScanCreate(BaseModel):
     face_shape: FaceShapeId
     face_shape_name: str = Field(min_length=1, max_length=120)
     confidence: float = Field(ge=0, le=100)
     gender_pref: Optional[Literal["male", "female"]] = None
     image_data_url: Optional[str] = Field(default=None, max_length=STORED_IMAGE_MAX_CHARS)
+    measurements: Optional[ScanMeasurements] = None
 
 
 class ScanOut(BaseModel):
@@ -156,6 +171,7 @@ class ScanOut(BaseModel):
     confidence: float
     gender_pref: Optional[str]
     image_data_url: Optional[str]
+    measurements: Optional[dict] = None
     created_at: datetime
 
 

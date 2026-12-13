@@ -1088,3 +1088,10 @@ html.restoring-session body::after{content:"";position:fixed;top:50%;left:50%;wi
 .result-why-list li b { font-variant-numeric: tabular-nums; color: var(--ink); font-weight: 600; }
 .result-why-list li em { grid-column: 1 / -1; font-style: normal; color: var(--ink-2); }
 .result-why-note { margin-top: 12px; font-size: 12px; color: var(--ink-3); line-height: 1.5; }
+.result-why-support { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--accent-soft, rgba(62,92,154,.07)); display: grid; gap: 6px; font-size: 13px; color: var(--ink-2); line-height: 1.5; }
+.result-why-support li::before { content: "✓"; color: var(--accent); font-weight: 600; margin-right: 6px; }
+.result-why-shape-note { margin-top: 10px; font-size: 13px; color: var(--ink-3); line-height: 1.5; }
+.result-why-meta { margin-top: 10px; font-size: 12px; color: var(--ink-3); }
+.camera-guide.is-ready ellipse { stroke: #5BD68A; stroke-dasharray: none; }
+.camera-guide.is-ready > span i { color: #5BD68A; }
+#btn-capture:disabled { opacity: .5; cursor: not-allowed; }

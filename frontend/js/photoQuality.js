@@ -6,12 +6,8 @@
  * sharpness) run under `node --test`; checkPhoto() needs the browser (MediaPipe).
  */
 import { LM, clamp } from "./landmarks.js";
-
-const px = (lm, i, w, h) => ({ x: lm[i].x * w, y: lm[i].y * h });
-const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-
-/** Forehead width at the temples' inner edge (MediaPipe face-oval points above the brows). */
-const FOREHEAD_L = 54, FOREHEAD_R = 284;
+import { toPixel3D, checkPose, faceRatios } from "./faceGeometry.js";
+import { POSE_GATE, RATIO_BANDS } from "./faceConfig.js";
 
 /** Mean and spread of luma (0..255) in an RGBA buffer. */
 export function lumaStats(rgba) {
@@ -39,70 +35,64 @@ export function sharpness(rgba, w, h) {
     return n ? sum / n : 0;
 }
 
+/** Upload messages per pose-gate issue (the photo can still be sent after confirming). */
+const POSE_ISSUES = {
+    small: { id: "small", text: "หน้าเล็กเกินไปในรูป ใช้รูปที่ถ่ายใกล้กว่านี้" },
+    yaw: { id: "turned", text: "หน้าหันข้าง ควรใช้รูปที่หันหน้าตรงเข้าหากล้อง" },
+    pitch: { id: "nodding", text: "หน้าก้มหรือเงย ควรใช้รูปที่มองตรงระดับสายตา" },
+    roll: { id: "tilted", text: "ศีรษะเอียง ควรใช้รูปที่ตั้งศีรษะตรง" },
+};
+/** Uploaded photos are often half-body shots; the server crops the face, so allow a smaller face than the live camera. */
+const UPLOAD_GATE = { ...POSE_GATE, minFaceWidthFrac: POSE_GATE.minFaceWidthFracUpload };
+
 /**
  * Problems that make the face-shape result unreliable, most serious first.
  * @param {{faces:number, landmarks?:object[], width:number, height:number, luma?:{mean:number,std:number}, sharp?:number}} p
- *   luma / sharp are measured on the face box only.
- * @returns {{ok:boolean, blocking:boolean, issues:{id:string, text:string}[]}}
+ *   landmarks are MediaPipe's normalised points; luma / sharp are measured on the face box only.
+ * @returns {{ok:boolean, blocking:boolean, poseOk:boolean, pose:object|null, issues:{id:string, text:string}[]}}
  */
 export function assessPhoto({ faces, landmarks, width, height, luma, sharp }) {
     const issues = [];
     if (!faces) {
-        return { ok: false, blocking: true, issues: [{ id: "no-face", text: "ไม่เห็นใบหน้าในรูป ใช้รูปหน้าตรงที่เห็นทั้งหน้า" }] };
+        return { ok: false, blocking: true, poseOk: false, pose: null, issues: [{ id: "no-face", text: "ไม่เห็นใบหน้าในรูป ใช้รูปหน้าตรงที่เห็นทั้งหน้า" }] };
     }
     if (faces > 1) issues.push({ id: "many-faces", text: "มีหลายคนในรูป ระบบจะอ่านหน้าที่ชัดที่สุด ควรใช้รูปที่มีคุณคนเดียว" });
+    let pose = null, poseOk = true;
     if (landmarks) {
-        const eL = px(landmarks, LM.EYE_L_OUTER, width, height), eR = px(landmarks, LM.EYE_R_OUTER, width, height);
-        const cL = px(landmarks, LM.CHEEK_L, width, height), cR = px(landmarks, LM.CHEEK_R, width, height);
-        const nose = px(landmarks, LM.NOSE_TIP, width, height);
-        const roll = Math.abs(Math.atan2(eR.y - eL.y, eR.x - eL.x) * 180 / Math.PI);
-        const rollDeg = roll > 90 ? 180 - roll : roll;
-        const left = dist(nose, cL), right = dist(nose, cR);
-        const yaw = Math.abs(left - right) / Math.max(left + right, 1e-6);
-        const faceW = dist(cL, cR) / Math.min(width, height);
         const edge = [LM.FOREHEAD, LM.CHIN, LM.CHEEK_L, LM.CHEEK_R].some((i) => {
             const p = landmarks[i];
             return p.x < .01 || p.x > .99 || p.y < .01 || p.y > .99;
         });
         if (edge) issues.push({ id: "clipped", text: "ใบหน้าเกือบหลุดขอบรูป ถ่ายให้เห็นตั้งแต่ไรผมถึงคาง" });
-        if (yaw > .22) issues.push({ id: "turned", text: "หน้าหันข้าง มองตรงเข้ากล้อง" });
-        if (rollDeg > 12) issues.push({ id: "tilted", text: "ศีรษะเอียง ตั้งศีรษะให้ตรง" });
-        if (faceW < .18) issues.push({ id: "small", text: "หน้าเล็กเกินไปในรูป เข้าใกล้กล้องอีกหน่อย" });
+        const gate = checkPose(toPixel3D(landmarks, width, height), width, { gate: UPLOAD_GATE });
+        pose = { ...gate.pose, widthFrac: gate.widthFrac };
+        poseOk = gate.ok;
+        if (!gate.ok) issues.push(POSE_ISSUES[gate.issue]);
     }
     if (luma) {
         if (luma.mean < 55) issues.push({ id: "dark", text: "รูปมืด ถ่ายในที่ที่มีแสงมากขึ้น" });
         else if (luma.mean > 215) issues.push({ id: "bright", text: "รูปสว่างจ้าเกินไป เลี่ยงแสงแรงที่หน้า" });
     }
     if (Number.isFinite(sharp) && sharp < 2.2) issues.push({ id: "blurry", text: "รูปเบลอ ถือกล้องให้นิ่งหรือเช็ดเลนส์" });
-    return { ok: issues.length === 0, blocking: false, issues };
+    return { ok: issues.length === 0, blocking: false, poseOk, pose, issues };
 }
 
-/**
- * Plain proportions from the landmarks (landmark 10 to chin for the length, so the
- * length:width values are lower than ones measured from the hairline).
- */
+/** Face proportions from one photo (3D distances; length is landmark 10 → chin, below the hairline). */
 export function faceProportions(landmarks, width, height) {
-    const p = (i) => px(landmarks, i, width, height);
-    const cheek = dist(p(LM.CHEEK_L), p(LM.CHEEK_R));
-    if (cheek <= 0) return null;
-    return {
-        lengthToWidth: dist(p(LM.FOREHEAD), p(LM.CHIN)) / cheek,
-        jawToCheek: dist(p(LM.JAW_L), p(LM.JAW_R)) / cheek,
-        foreheadToCheek: dist(p(FOREHEAD_L), p(FOREHEAD_R)) / cheek,
-    };
+    return faceRatios(toPixel3D(landmarks, width, height));
 }
 
-/** One short Thai line per proportion. Bands set from MediaPipe on frontal photos (10→chin / cheek ≈ 1.11 round … 1.23 oblong). */
+/** One short Thai line per proportion (bands in faceConfig.RATIO_BANDS). */
 export function describeProportions(m) {
     if (!m) return [];
-    const band = (v, lo, hi, low, mid, high) => (v < lo ? low : v > hi ? high : mid);
+    const band = (v, [lo, hi], low, mid, high) => (v < lo ? low : v > hi ? high : mid);
     return [
         { id: "length", label: "ความยาว : ความกว้างหน้า", value: m.lengthToWidth,
-          text: band(m.lengthToWidth, 1.13, 1.22, "หน้าค่อนข้างสั้นและกว้าง", "ความยาวกับความกว้างสมดุล", "หน้าค่อนข้างยาว") },
+          text: band(m.lengthToWidth, RATIO_BANDS.lengthToWidth, "หน้าค่อนข้างสั้นและกว้าง", "ความยาวกับความกว้างสมดุล", "หน้าค่อนข้างยาว") },
         { id: "jaw", label: "กราม : โหนกแก้ม", value: m.jawToCheek,
-          text: band(m.jawToCheek, .79, .86, "คางเรียว กรามแคบกว่าโหนกแก้มชัด", "กรามแคบกว่าโหนกแก้มเล็กน้อย", "กรามกว้างใกล้เคียงโหนกแก้ม") },
+          text: band(m.jawToCheek, RATIO_BANDS.jawToCheek, "คางเรียว กรามแคบกว่าโหนกแก้มชัด", "กรามแคบกว่าโหนกแก้มเล็กน้อย", "กรามกว้างใกล้เคียงโหนกแก้ม") },
         { id: "forehead", label: "หน้าผาก : โหนกแก้ม", value: m.foreheadToCheek,
-          text: band(m.foreheadToCheek, .82, .93, "หน้าผากแคบกว่าโหนกแก้ม", "หน้าผากกว้างพอ ๆ กับช่วงกลางหน้า", "หน้าผากกว้าง") },
+          text: band(m.foreheadToCheek, RATIO_BANDS.foreheadToCheek, "หน้าผากแคบกว่าโหนกแก้ม", "หน้าผากกว้างพอ ๆ กับช่วงกลางหน้า", "หน้าผากกว้าง") },
     ].map((r) => ({ ...r, value: clamp(r.value, 0, 3) }));
 }
 

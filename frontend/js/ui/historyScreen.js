@@ -5,6 +5,21 @@ import { apiClient } from "../apiClient.js";
 import { escapeHtml, safeImageSrc } from "../bookingUtils.js";
 import { canStorePhotos } from "./consent.js";
 
+/** Browser measurements -> ScanMeasurements (backend), or null when there are none. */
+export function measurementPayload(m) {
+    const r = m?.ratios;
+    if (!r || ![r.lengthToWidth, r.foreheadToCheek, r.jawToCheek].every(Number.isFinite)) return null;
+    const round = (v, d = 3) => (Number.isFinite(v) ? +v.toFixed(d) : null);
+    return {
+        source: m.source === "camera" ? "camera" : "upload",
+        frames: Math.max(1, Math.min(120, Math.round(m.frames || 1))),
+        length_to_width: round(r.lengthToWidth),
+        forehead_to_cheek: round(r.foreheadToCheek),
+        jaw_to_cheek: round(r.jawToCheek),
+        yaw: round(m.pose?.yaw, 1), pitch: round(m.pose?.pitch, 1), roll: round(m.pose?.roll, 1),
+    };
+}
+
 export async function saveToDB() {
     if (appState.currentRole === "guest") {
         showToast("ต้องเข้าสู่ระบบเป็นสมาชิกก่อนจึงจะบันทึกประวัติได้", "error");
@@ -17,6 +32,7 @@ export async function saveToDB() {
             confidence: appState.lastConfidence,
             gender_pref: appState.genderPref || document.getElementById("gender-pref").value || null,
             image_data_url: canStorePhotos() ? appState.selectedImg : null,   // PDPA: photo only with consent
+            measurements: measurementPayload(appState.lastMeasurements),
         });
         showToast(canStorePhotos() ? "บันทึกประวัติแล้ว" : "บันทึกผลแล้ว (ไม่เก็บรูปตามการตั้งค่าความเป็นส่วนตัว)", "success");
         navigateTo("screen-history");

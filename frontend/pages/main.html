@@ -57,12 +57,12 @@
                 <video id="camera-video" class="hidden absolute inset-0 w-full h-full object-cover is-mirrored" autoplay playsinline muted></video>
                 <div id="camera-guide" class="hidden camera-guide" aria-hidden="true">
                     <svg viewBox="0 0 100 125" preserveAspectRatio="xMidYMid meet"><ellipse cx="50" cy="56" rx="27" ry="36"/><line x1="50" y1="14" x2="50" y2="22"/></svg>
-                    <span><i class="fa-solid fa-face-smile"></i>ให้หน้าอยู่ในวงรี มองตรง ไม่เอียงศีรษะ</span>
+                    <span id="camera-guide-text"><i class="fa-solid fa-face-smile"></i>ให้หน้าอยู่ในวงรี มองตรง ไม่เอียงศีรษะ</span>
                 </div>
                 <canvas id="camera-canvas" class="hidden"></canvas>
 
                 <div id="camera-controls" class="hidden stage-toolbar is-floating">
-                    <button onclick="capturePhoto()" class="btn btn-primary"><i class="fa-solid fa-camera"></i>ถ่ายภาพ</button>
+                    <button id="btn-capture" onclick="capturePhoto()" class="btn btn-primary"><i class="fa-solid fa-camera"></i>ถ่ายภาพ</button>
                     <button onclick="stopCamera()" class="btn btn-dark">ยกเลิก</button>
                 </div>
 
