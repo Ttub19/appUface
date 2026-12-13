@@ -15,7 +15,8 @@ import { buildShareCard, shareCard } from "../shareUtils.js";
 let goldenSession = null;
 let goldenFrameCount = 0;
 let lastMetrics = null;
-let frozen = false;          // after "บันทึกผล": camera off, last frame + result kept until "วัดใหม่"
+let frozen = false;          // after "ถ่ายรูป": camera off, that frame + result kept until "วัดใหม่"
+let saved = false;           // the frozen result has been saved to the account
 const goldenStabilizer = new GoldenRatioStabilizer();
 // Measurements use the median of the last frames that passed the pose gate (the overlay
 // keeps drawing on the raw landmarks so it stays glued to the face).
@@ -113,14 +114,63 @@ function sampleHairline(landmarks) {
 const START_LABEL = '<i class="fa-solid fa-camera"></i>เริ่มวัดสัดส่วน';
 const AGAIN_LABEL = '<i class="fa-solid fa-rotate-right"></i>วัดใหม่';
 
+function setButtonEnabled(id, enabled) {
+    const button = document.getElementById(id);
+    if (!button) return;
+    button.disabled = !enabled;
+    button.classList.toggle("opacity-50", !enabled);
+    button.classList.toggle("cursor-not-allowed", !enabled);
+}
+
+/** Capture / save / share follow whether there is a steady result (live) or a captured one (frozen). */
 function setGoldenSaveEnabled(enabled) {
-    for (const id of ["golden-save-btn", "golden-share-btn"]) {
-        const button = document.getElementById(id);
-        if (!button) continue;
-        button.disabled = !enabled;
-        button.classList.toggle("opacity-50", !enabled);
-        button.classList.toggle("cursor-not-allowed", !enabled);
+    setButtonEnabled("golden-capture-btn", enabled);
+    setButtonEnabled("golden-save-btn", enabled && !saved);
+    setButtonEnabled("golden-share-btn", enabled);
+    setScoresLive(enabled || frozen);
+}
+
+// While the result isn't steady (face lost, turned, still collecting) the old numbers are dimmed so
+// they don't read as the current measurement.
+function setScoresLive(live) {
+    document.getElementById("golden-results")?.classList.toggle("is-stale", !live && hasScores);
+}
+
+let hasScores = false;
+const SCORE_TEXT = {
+    "golden-overall-score": "--", "golden-third-1": "--%", "golden-third-2": "--%", "golden-third-3": "--%",
+    "golden-ratio-value": "--", "golden-symmetry-value": "--%", "golden-fifths-value": "--%",
+    "golden-eyes-value": "--", "golden-mouth-value": "--", "golden-hairline-note": "",
+};
+const SCORE_BARS = ["golden-bar-1", "golden-bar-2", "golden-bar-3", "golden-bar-ratio", "golden-bar-symmetry",
+    "golden-bar-fifths", "golden-bar-eyes", "golden-bar-mouth"];
+
+/** Back to the empty state, so a new measurement never starts out showing the previous person's numbers. */
+function resetScoreUI() {
+    hasScores = false;
+    for (const [id, text] of Object.entries(SCORE_TEXT)) {
+        const el = document.getElementById(id);
+        if (el) el.textContent = text;
     }
+    for (const id of SCORE_BARS) {
+        const el = document.getElementById(id);
+        if (el) el.style.width = "0%";
+    }
+    document.getElementById("golden-score-ring")?.style.setProperty("--pct", 0);
+    const label = document.getElementById("golden-overall-label");
+    if (label) label.textContent = "รอข้อมูลจากกล้อง";
+    document.getElementById("golden-results")?.classList.remove("is-stale");
+}
+
+/** Which toolbar buttons are visible: idle (start), live (capture/save/share/stop), frozen (again/save/share). */
+function showToolbar(mode) {
+    const show = { idle: ["golden-open-btn"],
+        live: ["golden-capture-btn", "golden-save-btn", "golden-share-btn", "golden-stop-btn"],
+        frozen: ["golden-open-btn", "golden-save-btn", "golden-share-btn"] }[mode];
+    for (const id of ["golden-open-btn", "golden-capture-btn", "golden-save-btn", "golden-share-btn", "golden-stop-btn"]) {
+        document.getElementById(id)?.classList.toggle("hidden", !show.includes(id));
+    }
+    document.getElementById("golden-open-btn").innerHTML = mode === "frozen" ? AGAIN_LABEL : START_LABEL;
 }
 
 function overallLabel(score) {
@@ -130,7 +180,6 @@ function overallLabel(score) {
 
 export async function startGoldenSession() {
     const openBtn = document.getElementById("golden-open-btn");
-    const stopBtn = document.getElementById("golden-stop-btn");
     const loading = document.getElementById("golden-loading");
     const placeholder = document.getElementById("golden-placeholder");
     const video = document.getElementById("golden-video");
@@ -138,12 +187,16 @@ export async function startGoldenSession() {
 
     if (goldenSession) { goldenSession.stop(); goldenSession = null; }
     frozen = false;
+    saved = false;
     goldenFrameCount = 0;
     lastMetrics = null;
     resetMeasurement();
+    resetScoreUI();
     liftSamples = [];
     loadHairSegmenter();              // in the background; until it's ready the hairline is estimated
     setSaveButtonSaved(false);
+    // a frozen photo from the last round stays on the canvas until the camera is running again
+    video.classList.add("hidden");
     loading.classList.remove("hidden");
     openBtn.disabled = true;
     openBtn.classList.add("opacity-60", "cursor-not-allowed");
@@ -153,17 +206,16 @@ export async function startGoldenSession() {
     try {
         await goldenSession.start();
         placeholder.classList.add("hidden");
+        canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
         video.classList.remove("hidden");
         canvas.classList.remove("hidden");
-        openBtn.classList.add("hidden");
-        stopBtn.classList.remove("hidden");
-        document.getElementById("golden-save-btn").classList.remove("hidden");
-        document.getElementById("golden-share-btn").classList.remove("hidden");
+        showToolbar("live");
         setGoldenSaveEnabled(false);
         showToast("เปิดกล้องแล้ว หันหน้าตรงค้างไว้สักครู่", "success");
     } catch (err) {
         console.error(err);
         goldenSession = null;
+        stopGoldenSession();
         showToast(err.message || "ไม่สามารถเข้าใช้งานกล้องได้ กรุณาให้สิทธิ์การเข้าถึงกล้องแล้วลองใหม่", "error");
     } finally {
         loading.classList.add("hidden");
@@ -175,20 +227,18 @@ export async function startGoldenSession() {
 export function stopGoldenSession() {
     if (goldenSession) { goldenSession.stop(); goldenSession = null; }
     frozen = false;
+    saved = false;
     setSaveButtonSaved(false);
-    document.getElementById("golden-open-btn").innerHTML = START_LABEL;
     lastMetrics = null;
     goldenFrameCount = 0;
     resetMeasurement();
+    resetScoreUI();
     liftSamples = [];
     setGoldenSaveEnabled(false);
     const els = ["golden-video", "golden-canvas"].map((id) => document.getElementById(id));
     els.forEach((el) => el && el.classList.add("hidden"));
     document.getElementById("golden-placeholder").classList.remove("hidden");
-    document.getElementById("golden-open-btn").classList.remove("hidden");
-    document.getElementById("golden-save-btn").classList.add("hidden");
-    document.getElementById("golden-share-btn").classList.add("hidden");
-    document.getElementById("golden-stop-btn").classList.add("hidden");
+    showToolbar("idle");
     document.getElementById("golden-face-hint").classList.add("hidden");
 }
 
@@ -254,6 +304,7 @@ function onGoldenFrame(landmarks, w, h) {
 }
 
 function updateGoldenScoreUI(m) {
+    hasScores = true;
     document.getElementById("golden-overall-score").innerText = Math.round(m.overall);
     document.getElementById("golden-score-ring")?.style.setProperty("--pct", clamp(m.overall, 0, 100));
     document.getElementById("golden-overall-label").innerText = overallLabel(m.overall);
@@ -298,9 +349,9 @@ function setSaveButtonSaved(saved) {
 }
 
 /**
- * Stops the live analysis and keeps what was saved on screen: the camera frame is baked
- * under the mesh, the camera is switched off, and the scores stay as they were.
- * "วัดใหม่" (the start button) begins a fresh measurement.
+ * "ถ่ายรูป": stops the live analysis and keeps this moment on screen. The camera frame is baked
+ * under the mesh, the camera is switched off, and the scores stay as they were, so they can be
+ * saved or shared. "วัดใหม่" (the start button) begins a fresh measurement.
  */
 function freezeGoldenResult() {
     const video = document.getElementById("golden-video");
@@ -316,15 +367,18 @@ function freezeGoldenResult() {
     if (goldenSession) { goldenSession.stop(); goldenSession = null; }
     video?.classList.add("hidden");
     document.getElementById("golden-face-hint")?.classList.add("hidden");
-    document.getElementById("golden-stop-btn").classList.add("hidden");
-    const openBtn = document.getElementById("golden-open-btn");
-    openBtn.innerHTML = AGAIN_LABEL;
-    openBtn.classList.remove("hidden");
-    setGoldenSaveEnabled(false);                                 // saved once; measure again to save again
-    setSaveButtonSaved(true);
-    const share = document.getElementById("golden-share-btn");
-    share.disabled = false;
-    share.classList.remove("opacity-50", "cursor-not-allowed");
+    showToolbar("frozen");
+    setGoldenSaveEnabled(true);
+}
+
+export function captureGoldenResult() {
+    if (frozen) return;
+    if (!lastMetrics?.stable) {
+        showToast("ผลยังไม่นิ่ง กรุณาหันหน้าตรงและอยู่นิ่งสักครู่", "error");
+        return;
+    }
+    freezeGoldenResult();
+    showToast("ถ่ายรูปแล้ว บันทึกหรือแชร์ผลนี้ได้ หรือกด \"วัดใหม่\"", "success");
 }
 
 /** Persists the most recently computed Golden Ratio metrics snapshot to the backend. */
@@ -333,10 +387,13 @@ export async function saveGoldenRatioResult() {
         showToast("ต้องเข้าสู่ระบบเป็นสมาชิกก่อนจึงจะบันทึกผลวิเคราะห์ได้", "error");
         return;
     }
+    if (saved) return;
     if (!lastMetrics?.stable) {
         showToast("ผลยังไม่นิ่ง กรุณาหันหน้าตรงและอยู่นิ่งสักครู่", "error");
         return;
     }
+    if (!frozen) freezeGoldenResult();          // save what is on screen now, not a later frame
+    setButtonEnabled("golden-save-btn", false);  // no double submit while the request is in flight
     try {
         await apiClient.saveGoldenRatio({
             forehead_pct: lastMetrics.thirds[0],
@@ -347,9 +404,11 @@ export async function saveGoldenRatioResult() {
             symmetry_score: lastMetrics.symmetryScore,
             overall_score: lastMetrics.overall,
         });
-        freezeGoldenResult();
+        saved = true;
+        setSaveButtonSaved(true);
         showToast("บันทึกผลแล้ว กด \"วัดใหม่\" เมื่อต้องการวัดอีกครั้ง", "success");
     } catch (err) {
+        setButtonEnabled("golden-save-btn", frozen);
         console.error(err);
         showToast(err.message || "บันทึกผลวิเคราะห์ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง", "error");
     }

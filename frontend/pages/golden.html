@@ -29,13 +29,14 @@
             </div>
             <div class="stage-toolbar mb-1">
                 <button id="golden-open-btn" onclick="startGoldenSession()" class="btn btn-primary"><i class="fa-solid fa-camera"></i>เริ่มวัดสัดส่วน</button>
+                <button id="golden-capture-btn" onclick="captureGoldenResult()" class="hidden btn btn-primary"><i class="fa-solid fa-camera"></i>ถ่ายรูป</button>
                 <button id="golden-save-btn" onclick="saveGoldenRatioResult()" class="hidden btn btn-success"><i class="fa-regular fa-bookmark"></i>บันทึกผล</button>
                 <button id="golden-share-btn" onclick="shareGoldenRatioResult()" class="hidden btn btn-secondary"><i class="fa-solid fa-arrow-up-from-bracket"></i>แชร์</button>
                 <button id="golden-stop-btn" onclick="stopGoldenSession()" class="hidden btn btn-secondary">หยุด</button>
             </div>
         </div>
 
-        <div class="lg:col-span-1 space-y-4">
+        <div id="golden-results" class="golden-results lg:col-span-1 space-y-4">
             <div class="card card-pad text-center">
                 <p class="text-sm text-[color:var(--ink-3)]">คะแนนรวม</p>
                 <div id="golden-score-ring" class="score-ring mt-3">

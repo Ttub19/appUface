@@ -1095,3 +1095,7 @@ html.restoring-session body::after{content:"";position:fixed;top:50%;left:50%;wi
 .camera-guide.is-ready ellipse { stroke: #5BD68A; stroke-dasharray: none; }
 .camera-guide.is-ready > span i { color: #5BD68A; }
 #btn-capture:disabled { opacity: .5; cursor: not-allowed; }
+
+/* Golden ratio: numbers from an earlier moment are dimmed while the live result isn't steady */
+.golden-results { transition: opacity .2s ease; }
+.golden-results.is-stale { opacity: .45; }

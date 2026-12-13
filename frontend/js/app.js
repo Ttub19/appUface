@@ -15,7 +15,7 @@ import {
 } from "./ui/scanScreen.js";
 import { removeFavorite } from "./ui/favoritesScreen.js";
 import { openGuideShape, closeGuideShape, tryHairForShape, tryGlassesForShape } from "./ui/guideScreen.js";
-import { startGoldenSession, stopGoldenSession, saveGoldenRatioResult, shareGoldenRatioResult } from "./ui/goldenScreen.js";
+import { startGoldenSession, stopGoldenSession, saveGoldenRatioResult, shareGoldenRatioResult, captureGoldenResult } from "./ui/goldenScreen.js";
 import { selectGlassesStyle, startGlassesSession, captureGlassesPhoto, stopGlassesSession, setGlassesSize } from "./ui/glassesScreen.js";
 import { selectHairStyle, captureHairPhoto, stopHairSession, setHairErase, setHairShapeFilter, setHairSize, setHairColor, tryHairStyle, setHairOffset, useScanPhotoForHair, openHairPhotoPicker, handleHairPhotoUpload, startHairCamera, snapHairPhoto, resetHairPhoto, generateRealisticHair, toggleRealisticView } from "./ui/hairScreen.js";
 import { saveToDB, removeHistoryRow, filterHistory, exportCSV } from "./ui/historyScreen.js";
@@ -36,7 +36,7 @@ Object.assign(window, {
     // face-shape guide
     openGuideShape, closeGuideShape, tryHairForShape, tryGlassesForShape,
     // Golden Ratio Analysis
-    startGoldenSession, stopGoldenSession, saveGoldenRatioResult, shareGoldenRatioResult,
+    startGoldenSession, stopGoldenSession, saveGoldenRatioResult, shareGoldenRatioResult, captureGoldenResult,
     // Virtual Glasses
     selectGlassesStyle, startGlassesSession, captureGlassesPhoto, stopGlassesSession, setGlassesSize,
     // Virtual Hairstyle
