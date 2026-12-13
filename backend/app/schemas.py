@@ -208,6 +208,10 @@ class GoldenRatioCreate(BaseModel):
     length_width_ratio: float = Field(gt=0, le=5)
     ratio_score: float = Field(ge=0, le=100)
     symmetry_score: float = Field(ge=0, le=100)
+    # Added with the horizontal measurements (front-end 2026-12). Clients that send them get the
+    # five-part overall below; older clients without them are checked with the original three-part one.
+    fifths_score: Optional[float] = Field(default=None, ge=0, le=100)
+    mouth_nose_score: Optional[float] = Field(default=None, ge=0, le=100)
     overall_score: float = Field(ge=0, le=100)
 
     @model_validator(mode="after")
@@ -220,7 +224,14 @@ class GoldenRatioCreate(BaseModel):
         if abs(self.ratio_score - expected_ratio) > 1.5:
             raise ValueError("ratio_score is inconsistent with length_width_ratio")
         third_score = max(0.0, min(100.0, 100 - sum(abs(v - 100 / 3) for v in thirds) / 3 * 6))
-        expected_overall = third_score * 0.4 + self.ratio_score * 0.35 + self.symmetry_score * 0.25
+        if self.fifths_score is None:
+            expected_overall = third_score * 0.4 + self.ratio_score * 0.35 + self.symmetry_score * 0.25
+        else:
+            # same weights as WEIGHTS / overallOf in frontend/js/goldenRatioCalc.js; mouth:nose may be missing
+            parts = [(third_score, 0.3), (self.ratio_score, 0.25), (self.fifths_score, 0.15), (self.symmetry_score, 0.2)]
+            if self.mouth_nose_score is not None:
+                parts.append((self.mouth_nose_score, 0.1))
+            expected_overall = sum(s * w for s, w in parts) / sum(w for _, w in parts)
         if abs(self.overall_score - expected_overall) > 1.5:
             raise ValueError("overall_score is inconsistent with component scores")
         return self
@@ -236,6 +247,8 @@ class GoldenRatioOut(BaseModel):
     length_width_ratio: float
     ratio_score: float
     symmetry_score: float
+    fifths_score: Optional[float] = None
+    mouth_nose_score: Optional[float] = None
     overall_score: float
     created_at: datetime
 

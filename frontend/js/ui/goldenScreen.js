@@ -402,6 +402,8 @@ export async function saveGoldenRatioResult() {
             length_width_ratio: lastMetrics.ratio,
             ratio_score: lastMetrics.ratioScore,
             symmetry_score: lastMetrics.symmetryScore,
+            fifths_score: lastMetrics.fifthsScore,
+            mouth_nose_score: lastMetrics.mouthNoseScore,      // null when the mouth wasn't measurable
             overall_score: lastMetrics.overall,
         });
         saved = true;

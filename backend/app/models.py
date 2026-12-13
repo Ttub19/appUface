@@ -127,6 +127,8 @@ class GoldenRatioResult(Base):
     length_width_ratio: Mapped[float] = mapped_column(Float, nullable=False)
     ratio_score: Mapped[float] = mapped_column(Float, nullable=False)
     symmetry_score: Mapped[float] = mapped_column(Float, nullable=False)
+    fifths_score: Mapped[float] = mapped_column(Float, nullable=True)        # NULL for results saved before 2026-12
+    mouth_nose_score: Mapped[float] = mapped_column(Float, nullable=True)
     overall_score: Mapped[float] = mapped_column(Float, nullable=False)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
